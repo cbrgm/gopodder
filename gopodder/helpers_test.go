@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"database/sql"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -13,6 +14,9 @@ import (
 	"time"
 	"uuid"
 )
+
+// noUntil asks GetSubscriptionChanges for everything from since on.
+const noUntil = math.MaxInt64
 
 // openTestStore returns an empty store. It is in-memory SQLite, unless
 // GOPODDER_TEST_POSTGRES holds a Postgres DSN: then every test gets its own

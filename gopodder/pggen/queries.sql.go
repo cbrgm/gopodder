@@ -559,15 +559,17 @@ func (q *Queries) GetSubscriptions(ctx context.Context, username string) ([]stri
 }
 
 const getSubscriptionsSince = `-- name: GetSubscriptionsSince :many
-SELECT url, CASE WHEN deleted IS NULL THEN 0 ELSE 1 END AS is_deleted
+SELECT url, CASE WHEN deleted IS NOT NULL AND deleted < $1 THEN 1 ELSE 0 END AS is_deleted
 FROM subscriptions
-WHERE username = $1 AND (created >= $2 OR deleted >= $3)
+WHERE username = $2
+  AND ((created >= $3 AND created < $1)
+       OR (deleted >= $3 AND deleted < $1))
 `
 
 type GetSubscriptionsSinceParams struct {
+	Until    sql.NullInt64
 	Username string
-	Created  int64
-	Deleted  sql.NullInt64
+	Since    int64
 }
 
 type GetSubscriptionsSinceRow struct {
@@ -575,8 +577,11 @@ type GetSubscriptionsSinceRow struct {
 	IsDeleted int32
 }
 
+// Changes in the half-open window [since, until). A subscription counts as
+// deleted only if that happened before until, a later deletion belongs to the
+// next window.
 func (q *Queries) GetSubscriptionsSince(ctx context.Context, arg GetSubscriptionsSinceParams) ([]GetSubscriptionsSinceRow, error) {
-	rows, err := q.db.QueryContext(ctx, getSubscriptionsSince, arg.Username, arg.Created, arg.Deleted)
+	rows, err := q.db.QueryContext(ctx, getSubscriptionsSince, arg.Until, arg.Username, arg.Since)
 	if err != nil {
 		return nil, err
 	}

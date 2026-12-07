@@ -46,7 +46,8 @@ type Store interface {
 
 	// Subscriptions
 	GetSubscriptions(ctx context.Context, username string) ([]string, error)
-	GetSubscriptionChanges(ctx context.Context, username string, since int64) (*SubscriptionChanges, error)
+	// GetSubscriptionChanges returns what changed from since up to, but not including, until.
+	GetSubscriptionChanges(ctx context.Context, username string, since, until int64) (*SubscriptionChanges, error)
 	UpdateSubscriptions(ctx context.Context, username string, add, remove []string, timestamp int64) error
 	ReplaceSubscriptions(ctx context.Context, username string, desired []string, timestamp int64) error
 

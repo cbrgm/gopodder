@@ -555,11 +555,11 @@ func (s *SQLStore) GetSubscriptions(ctx context.Context, username string) ([]str
 	return s.queries.GetSubscriptions(ctx, username)
 }
 
-func (s *SQLStore) GetSubscriptionChanges(ctx context.Context, username string, since int64) (*SubscriptionChanges, error) {
+func (s *SQLStore) GetSubscriptionChanges(ctx context.Context, username string, since, until int64) (*SubscriptionChanges, error) {
 	rows, err := s.queries.GetSubscriptionsSince(ctx, pggen.GetSubscriptionsSinceParams{
 		Username: username,
-		Created:  since,
-		Deleted:  sql.NullInt64{Int64: since, Valid: true},
+		Since:    since,
+		Until:    sql.NullInt64{Int64: until, Valid: true},
 	})
 	if err != nil {
 		return nil, err
