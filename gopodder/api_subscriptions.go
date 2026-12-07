@@ -66,6 +66,10 @@ func (a *API) handleGetSubscriptions(w http.ResponseWriter, r *http.Request) {
 
 	a.logger.Debug("device pulled subscriptions", "username", username, "device", deviceID, "count", len(subs))
 	_ = a.store.UpdateDeviceLastActivity(r.Context(), username, deviceID, time.Now())
+	if strings.HasSuffix(r.URL.Path, ".opml") {
+		writeOPML(w, fmt.Sprintf("%s subscriptions", username), subs)
+		return
+	}
 	writeJSON(w, http.StatusOK, subs)
 }
 

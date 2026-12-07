@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -85,6 +86,22 @@ func TestHandleGetSubscriptions(t *testing.T) {
 
 		if w.Code != http.StatusForbidden {
 			t.Errorf("status = %d, want %d", w.Code, http.StatusForbidden)
+		}
+	})
+
+	t.Run("returns OPML when .opml extension requested", func(t *testing.T) {
+		r := authedRequest(http.MethodGet, "/subscriptions/testuser/phone1.opml", "")
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
+		}
+		if ct := w.Header().Get("Content-Type"); ct != "text/x-opml+xml" {
+			t.Errorf("Content-Type = %q, want text/x-opml+xml", ct)
+		}
+		if !strings.Contains(w.Body.String(), "http://a.com/feed") {
+			t.Error("OPML response missing subscription URL")
 		}
 	})
 }
