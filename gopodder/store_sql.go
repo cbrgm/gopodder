@@ -3,8 +3,10 @@ package gopodder
 import (
 	"context"
 	"database/sql"
-	_ "embed"
+	"embed"
+	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/cbrgm/gopodder/gopodder/pggen"
@@ -15,8 +17,18 @@ import (
 // SQLite runs the same sqlc-generated postgres queries and schema. It accepts
 // the $N placeholders and the BIGINT columns as they are.
 //
+// schema is the frozen baseline. Every later change is a file in migrations.
+//
 //go:embed pggen/schema.sql
 var schema string
+
+const migrationDir = "pggen/migrations"
+
+//go:embed pggen/migrations/*.sql
+var migrationFS embed.FS
+
+// settingSchemaVersion counts the migrations already applied to the database.
+const settingSchemaVersion = "schema_version"
 
 type SQLStore struct {
 	db      *sql.DB
@@ -50,11 +62,78 @@ func NewPostgresStore(dsn string) (*SQLStore, error) {
 }
 
 func newSQLStore(db *sql.DB) (*SQLStore, error) {
-	if _, err := db.Exec(schema); err != nil {
+	if err := migrate(db); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("running migrations: %w", err)
 	}
 	return &SQLStore{db: db, queries: pggen.New(db)}, nil
+}
+
+// migrate brings the database to the current schema. A database without a
+// recorded version gets the baseline first, which changes nothing on installs
+// that predate versioning. Then each migration newer than the recorded version
+// runs once, in file name order, in its own transaction.
+//
+// shortcut: no lock, two instances starting on one empty or outdated database
+// at the same time can collide. Add an advisory lock when running replicas.
+func migrate(db *sql.DB) error {
+	ctx := context.Background()
+	queries := pggen.New(db)
+
+	// The version lives in settings, so that table must exist before it is read.
+	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS settings (key TEXT NOT NULL PRIMARY KEY, value TEXT NOT NULL)`); err != nil {
+		return err
+	}
+	version := 0
+	switch raw, err := queries.GetSetting(ctx, settingSchemaVersion); {
+	case errors.Is(err, sql.ErrNoRows):
+		if _, err := db.ExecContext(ctx, schema); err != nil {
+			return fmt.Errorf("baseline schema: %w", err)
+		}
+	case err != nil:
+		return err
+	default:
+		if version, err = strconv.Atoi(raw); err != nil {
+			return fmt.Errorf("invalid %s %q", settingSchemaVersion, raw)
+		}
+	}
+
+	entries, err := migrationFS.ReadDir(migrationDir)
+	if err != nil {
+		return err
+	}
+	if version > len(entries) {
+		return fmt.Errorf("database has schema version %d, this binary only knows %d: it was written by a newer release", version, len(entries))
+	}
+	for i, entry := range entries[version:] {
+		if err := applyMigration(ctx, db, entry.Name(), version+i+1); err != nil {
+			return fmt.Errorf("%s: %w", entry.Name(), err)
+		}
+	}
+	return nil
+}
+
+func applyMigration(ctx context.Context, db *sql.DB, name string, version int) error {
+	stmts, err := migrationFS.ReadFile(migrationDir + "/" + name)
+	if err != nil {
+		return err
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if _, err := tx.ExecContext(ctx, string(stmts)); err != nil {
+		return err
+	}
+	if err := pggen.New(tx).UpsertSetting(ctx, pggen.UpsertSettingParams{
+		Key:   settingSchemaVersion,
+		Value: strconv.Itoa(version),
+	}); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *SQLStore) Ping(ctx context.Context) error {

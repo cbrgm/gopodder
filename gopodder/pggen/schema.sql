@@ -1,3 +1,6 @@
+-- Baseline schema, frozen. It only runs on a database without a recorded
+-- schema version. Do not edit it: add a numbered file under migrations/.
+
 CREATE TABLE IF NOT EXISTS accounts (
     id TEXT NOT NULL PRIMARY KEY,
     username TEXT NOT NULL UNIQUE,
@@ -12,8 +15,7 @@ CREATE TABLE IF NOT EXISTS accounts (
 CREATE TABLE IF NOT EXISTS users (
     username TEXT NOT NULL PRIMARY KEY,
     pwhash TEXT NOT NULL,
-    -- session_id and session_created are unused since sessions moved to
-    -- user_sessions. They stay because nothing can drop a column yet.
+    -- session_id and session_created are dropped by migrations/0001.
     session_id TEXT,
     session_created BIGINT,
     account_id TEXT NOT NULL REFERENCES accounts(id),

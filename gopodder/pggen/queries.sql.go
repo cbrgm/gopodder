@@ -793,18 +793,10 @@ const getUser = `-- name: GetUser :one
 SELECT username, pwhash, account_id, last_activity, share_token FROM users WHERE username = $1
 `
 
-type GetUserRow struct {
-	Username     string
-	Pwhash       string
-	AccountID    string
-	LastActivity sql.NullInt64
-	ShareToken   sql.NullString
-}
-
 // Users (gPodder API)
-func (q *Queries) GetUser(ctx context.Context, username string) (GetUserRow, error) {
+func (q *Queries) GetUser(ctx context.Context, username string) (User, error) {
 	row := q.db.QueryRowContext(ctx, getUser, username)
-	var i GetUserRow
+	var i User
 	err := row.Scan(
 		&i.Username,
 		&i.Pwhash,
