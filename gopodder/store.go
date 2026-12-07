@@ -15,6 +15,7 @@ type Store interface {
 	GetAccountBySession(ctx context.Context, sessionID string) (*Account, error)
 	ListAccounts(ctx context.Context) ([]Account, error)
 	ListInactiveAccounts(ctx context.Context, cutoff int64) ([]Account, error)
+	// DeleteAccount removes the account with its API keys and all its users, see DeleteUser.
 	DeleteAccount(ctx context.Context, id string) error
 	CountAccounts(ctx context.Context) (int64, error)
 	UpdateAccountUsername(ctx context.Context, id, username string) error
@@ -33,6 +34,7 @@ type Store interface {
 	ListUsers(ctx context.Context) ([]User, error)
 	ListUsersByAccount(ctx context.Context, accountID string) ([]User, error)
 	ListUsersByAccountWithStats(ctx context.Context, accountID string) ([]UserWithStats, error)
+	// DeleteUser removes the user with its devices, subscriptions, episodes and sessions.
 	DeleteUser(ctx context.Context, username string) error
 	DeleteUsersByAccount(ctx context.Context, accountID string) error
 	SetUserShareToken(ctx context.Context, username string, token *string) error
@@ -43,7 +45,6 @@ type Store interface {
 	UpsertDevice(ctx context.Context, username, deviceID string, dev DeviceUpdate) error
 	UpdateDeviceLastActivity(ctx context.Context, username, deviceID string, t time.Time) error
 	DeleteDevice(ctx context.Context, username, deviceID string) error
-	DeleteAllUserDevices(ctx context.Context, username string) error
 
 	// Subscriptions
 	GetSubscriptions(ctx context.Context, username string) ([]string, error)
@@ -51,12 +52,10 @@ type Store interface {
 	UpdateSubscriptions(ctx context.Context, username string, add, remove []string, timestamp int64) error
 	ReplaceSubscriptions(ctx context.Context, username string, desired []string, timestamp int64) error
 	ReactivateSubscription(ctx context.Context, username, url string, timestamp int64) error
-	DeleteAllUserSubscriptions(ctx context.Context, username string) error
 
 	// Episodes
 	GetEpisodes(ctx context.Context, params EpisodeQuery) ([]Episode, error)
 	UpdateEpisodes(ctx context.Context, username string, episodes []Episode, timestamp int64) error
-	DeleteAllUserEpisodes(ctx context.Context, username string) error
 	DeleteEpisodesOlderThan(ctx context.Context, cutoff int64) (int64, error)
 
 	// Stats
@@ -71,7 +70,6 @@ type Store interface {
 	ListAPIKeysByAccount(ctx context.Context, accountID string) ([]APIKey, error)
 	GetAPIKeysByPrefix(ctx context.Context, prefix string) ([]APIKey, error)
 	DeleteAPIKey(ctx context.Context, id, accountID string) error
-	DeleteAPIKeysByAccount(ctx context.Context, accountID string) error
 	UpdateAPIKeyLastUsed(ctx context.Context, id string, t time.Time) error
 	CountAPIKeysByAccount(ctx context.Context, accountID string) (int64, error)
 

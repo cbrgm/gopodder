@@ -243,8 +243,32 @@ func (s *SQLStore) ListAccounts(ctx context.Context) ([]Account, error) {
 	return accounts, nil
 }
 
+// DeleteAccount is all or nothing: a failure leaves the account and everything
+// that belongs to it in place.
 func (s *SQLStore) DeleteAccount(ctx context.Context, id string) error {
-	return s.queries.DeleteAccount(ctx, id)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	q := s.queries.WithTx(tx)
+	users, err := q.ListUsersByAccount(ctx, id)
+	if err != nil {
+		return err
+	}
+	for _, u := range users {
+		if err := deleteUser(ctx, q, u.Username); err != nil {
+			return err
+		}
+	}
+	if err := q.DeleteAPIKeysByAccount(ctx, id); err != nil {
+		return err
+	}
+	if err := q.DeleteAccount(ctx, id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *SQLStore) ListInactiveAccounts(ctx context.Context, cutoff int64) ([]Account, error) {
@@ -424,8 +448,33 @@ func (s *SQLStore) ListUsersByAccountWithStats(ctx context.Context, accountID st
 	return users, nil
 }
 
+// DeleteUser is all or nothing. The user's data is keyed by username only, so
+// rows left behind would be inherited by the next user taking that name.
 func (s *SQLStore) DeleteUser(ctx context.Context, username string) error {
-	return s.queries.DeleteUser(ctx, username)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if err := deleteUser(ctx, s.queries.WithTx(tx), username); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// deleteUser removes a user and its data. Sessions go with the user row.
+func deleteUser(ctx context.Context, q *pggen.Queries, username string) error {
+	if err := q.DeleteAllUserEpisodes(ctx, username); err != nil {
+		return err
+	}
+	if err := q.DeleteAllUserSubscriptions(ctx, username); err != nil {
+		return err
+	}
+	if err := q.DeleteAllUserDevices(ctx, username); err != nil {
+		return err
+	}
+	return q.DeleteUser(ctx, username)
 }
 
 func (s *SQLStore) DeleteUsersByAccount(ctx context.Context, accountID string) error {
@@ -517,10 +566,6 @@ func (s *SQLStore) DeleteDevice(ctx context.Context, username, deviceID string) 
 		ID:       deviceID,
 		Username: username,
 	})
-}
-
-func (s *SQLStore) DeleteAllUserDevices(ctx context.Context, username string) error {
-	return s.queries.DeleteAllUserDevices(ctx, username)
 }
 
 // Subscriptions
@@ -617,10 +662,6 @@ func (s *SQLStore) ReactivateSubscription(ctx context.Context, username, url str
 		Username: username,
 		Url:      url,
 	})
-}
-
-func (s *SQLStore) DeleteAllUserSubscriptions(ctx context.Context, username string) error {
-	return s.queries.DeleteAllUserSubscriptions(ctx, username)
 }
 
 // Episodes
@@ -730,10 +771,6 @@ func (s *SQLStore) upsertEpisodeBatch(ctx context.Context, username string, epis
 	return tx.Commit()
 }
 
-func (s *SQLStore) DeleteAllUserEpisodes(ctx context.Context, username string) error {
-	return s.queries.DeleteAllUserEpisodes(ctx, username)
-}
-
 func (s *SQLStore) DeleteEpisodesOlderThan(ctx context.Context, cutoff int64) (int64, error) {
 	result, err := s.queries.DeleteEpisodesOlderThan(ctx, cutoff)
 	if err != nil {
@@ -805,10 +842,6 @@ func (s *SQLStore) DeleteAPIKey(ctx context.Context, id, accountID string) error
 		ID:        id,
 		AccountID: accountID,
 	})
-}
-
-func (s *SQLStore) DeleteAPIKeysByAccount(ctx context.Context, accountID string) error {
-	return s.queries.DeleteAPIKeysByAccount(ctx, accountID)
 }
 
 func (s *SQLStore) UpdateAPIKeyLastUsed(ctx context.Context, id string, t time.Time) error {

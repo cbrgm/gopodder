@@ -40,6 +40,20 @@ func (f *failingStore) UpdateUserPassword(ctx context.Context, username, pwhash 
 	return f.Store.UpdateUserPassword(ctx, username, pwhash)
 }
 
+func (f *failingStore) DeleteUser(ctx context.Context, username string) error {
+	if err := f.fails("DeleteUser"); err != nil {
+		return err
+	}
+	return f.Store.DeleteUser(ctx, username)
+}
+
+func (f *failingStore) DeleteAccount(ctx context.Context, id string) error {
+	if err := f.fails("DeleteAccount"); err != nil {
+		return err
+	}
+	return f.Store.DeleteAccount(ctx, id)
+}
+
 func (f *failingStore) DeleteAPIKey(ctx context.Context, id, accountID string) error {
 	if err := f.fails("DeleteAPIKey"); err != nil {
 		return err
@@ -82,6 +96,7 @@ func webTestEnv(t *testing.T, failOn string) http.Handler {
 	ms := newFixtureStore(t)
 	addAccount(t, ms, Account{ID: "admin-id", Username: "admin", PWHash: testHash("admin"), Role: RoleAdmin, SessionID: &sid})
 	addUser(t, ms, User{Username: "user1", AccountID: "admin-id"})
+	addAccount(t, ms, Account{ID: "u2", Username: "second", PWHash: testHash("pass"), Role: RoleStandard})
 	addAPIKey(t, ms, APIKey{ID: "key1", AccountID: "admin-id", Name: "test", Prefix: "gp_test"})
 	setSetting(t, ms, SettingAllowSharing, "true")
 	setSetting(t, ms, SettingAllowAPIKeys, "true")
@@ -115,6 +130,9 @@ func TestFailedWriteIsReportedNotSwallowed(t *testing.T) {
 		{"save settings", "SetSetting", "/admin/settings", "session_max_age_hours=24&episode_retention_days=0&inactive_account_days=0&max_users_per_account=5&max_api_keys_per_account=5&min_password_length=8"},
 		{"add subscription", "UpdateSubscriptions", "/users/user1/subscriptions/add", "url=https://example.com/feed.xml"},
 		{"delete device", "DeleteDevice", "/users/user1/devices/dev1/delete", ""},
+		{"delete sync login", "DeleteUser", "/users/user1/delete", ""},
+		{"delete sync login as admin", "DeleteUser", "/admin/accounts/admin-id/users/user1/delete", ""},
+		{"delete account as admin", "DeleteAccount", "/admin/accounts/u2/delete", ""},
 	}
 
 	for _, tc := range cases {
@@ -214,6 +232,34 @@ func TestSettingsRejectsNonNumericInput(t *testing.T) {
 			loc := w.Header().Get("Location")
 			if !strings.Contains(loc, "error=") {
 				t.Errorf("non-numeric %s accepted: %q", field, loc)
+			}
+		})
+	}
+}
+
+// The API must not answer 204 for a delete the store refused.
+func TestAPIv1_FailedDeleteIsReported(t *testing.T) {
+	cases := []struct {
+		name   string
+		failOn string
+		path   string
+	}{
+		{"delete user", "DeleteUser", "/api/v1/users/user1"},
+		{"delete account", "DeleteAccount", "/api/v1/accounts/u2"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFixtureStore(t)
+			addUser(t, store, User{Username: "user1", AccountID: "admin-id"})
+			addAccount(t, store, Account{ID: "u2", Username: "second", PWHash: testHash("pass"), Role: RoleStandard})
+			token := "gp_aabbccdd11223344aabbccdd11223344"
+			seedAPIKey(t, store, "admin-id", RoleAdmin, token)
+			handler := newTestAPI(&failingStore{Store: store, failOn: tc.failOn}).Handler()
+
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, bearerRequest(http.MethodDelete, tc.path, token, ""))
+			if w.Code != http.StatusInternalServerError {
+				t.Errorf("status = %d, want 500", w.Code)
 			}
 		})
 	}
