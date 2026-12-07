@@ -452,10 +452,13 @@ func TestHandleGetSubscriptionChanges_SameSecondChangeIsNotLost(t *testing.T) {
 		return resp
 	}
 
-	syncedAt := time.Now().Unix()
 	first := sync(0)
-	// The laptop saves a change later in the second the phone synced in.
-	must(t, store.UpdateSubscriptions(t.Context(), "testuser", []string{"http://late.com/feed"}, nil, syncedAt))
+	// The laptop saves a change right after the phone synced, usually still in
+	// the same second. It is stamped with the time it is saved at, like the
+	// handlers do. Taking that time before the sync made the test flaky: when
+	// the second ticked over during the sync, the change was stamped older
+	// than anything a real write could be.
+	must(t, store.UpdateSubscriptions(t.Context(), "testuser", []string{"http://late.com/feed"}, nil, time.Now().Unix()))
 
 	time.Sleep(1100 * time.Millisecond) // the next sync happens in a later second
 	second := sync(first.Timestamp)
