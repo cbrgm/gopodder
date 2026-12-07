@@ -126,7 +126,11 @@ func (a *API) handleGetSubscriptionChanges(w http.ResponseWriter, r *http.Reques
 
 	since := parseQueryInt64(r, "since", 0)
 
-	changes, err := a.store.GetSubscriptionChanges(r.Context(), username, since)
+	// The current second is still open: a change saved later in it would be
+	// missed if this answer already covered it. So answer up to now, exclusive,
+	// and hand out now as the next since.
+	now := time.Now().Unix()
+	changes, err := a.store.GetSubscriptionChanges(r.Context(), username, since, now)
 	if err != nil {
 		a.logger.Error("failed to get subscription changes", "err", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
@@ -139,7 +143,7 @@ func (a *API) handleGetSubscriptionChanges(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusOK, subscriptionChangesResponse{
 		Add:       changes.Add,
 		Remove:    changes.Remove,
-		Timestamp: time.Now().Unix() + 1,
+		Timestamp: now,
 	})
 }
 

@@ -127,10 +127,15 @@ DELETE FROM devices WHERE username = $1;
 -- name: GetSubscriptions :many
 SELECT url FROM subscriptions WHERE username = $1 AND deleted IS NULL;
 
+-- Changes in the half-open window [since, until). A subscription counts as
+-- deleted only if that happened before until, a later deletion belongs to the
+-- next window.
 -- name: GetSubscriptionsSince :many
-SELECT url, CASE WHEN deleted IS NULL THEN 0 ELSE 1 END AS is_deleted
+SELECT url, CASE WHEN deleted IS NOT NULL AND deleted < sqlc.arg(until) THEN 1 ELSE 0 END AS is_deleted
 FROM subscriptions
-WHERE username = $1 AND (created >= $2 OR deleted >= $3);
+WHERE username = sqlc.arg(username)
+  AND ((created >= sqlc.arg(since) AND created < sqlc.arg(until))
+       OR (deleted >= sqlc.arg(since) AND deleted < sqlc.arg(until)));
 
 -- name: AddSubscription :exec
 INSERT INTO subscriptions (username, url, created)

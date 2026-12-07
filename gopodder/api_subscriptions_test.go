@@ -2,6 +2,7 @@ package gopodder
 
 import (
 	"encoding/json/v2"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -428,8 +429,43 @@ func TestHandleGetSubscriptionChanges_TimestampAdvances(t *testing.T) {
 		t.Fatalf("unmarshal: %v", err)
 	}
 
-	if resp.Timestamp <= before {
-		t.Errorf("response timestamp (%d) should be strictly greater than request time (%d)", resp.Timestamp, before)
+	if after := time.Now().Unix(); resp.Timestamp < before || resp.Timestamp > after {
+		t.Errorf("response timestamp (%d) should be the request time (%d to %d), not ahead of it", resp.Timestamp, before, after)
+	}
+}
+
+// A change saved in the same second another device synced in must reach that
+// device on its next sync, and only once.
+func TestHandleGetSubscriptionChanges_SameSecondChangeIsNotLost(t *testing.T) {
+	store := newFixtureStore(t)
+	addUser(t, store, User{Username: "testuser", PWHash: testHash("testpass")})
+	handler := newTestAPI(store).Handler()
+
+	sync := func(since int64) subscriptionChangesResponse {
+		t.Helper()
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, authedRequest(http.MethodGet, fmt.Sprintf("/api/2/subscriptions/testuser/phone.json?since=%d", since), ""))
+		var resp subscriptionChangesResponse
+		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		return resp
+	}
+
+	syncedAt := time.Now().Unix()
+	first := sync(0)
+	// The laptop saves a change later in the second the phone synced in.
+	must(t, store.UpdateSubscriptions(t.Context(), "testuser", []string{"http://late.com/feed"}, nil, syncedAt))
+
+	time.Sleep(1100 * time.Millisecond) // the next sync happens in a later second
+	second := sync(first.Timestamp)
+	if !slices.Contains(second.Add, "http://late.com/feed") {
+		t.Errorf("change saved in the second of the previous sync was not delivered: add = %v", second.Add)
+	}
+
+	time.Sleep(1100 * time.Millisecond)
+	if third := sync(second.Timestamp); len(third.Add) != 0 {
+		t.Errorf("change delivered twice: add = %v", third.Add)
 	}
 }
 

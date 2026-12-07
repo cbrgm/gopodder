@@ -276,7 +276,7 @@ func TestSQLiteStore_Subscriptions(t *testing.T) {
 	})
 
 	t.Run("subscription changes since timestamp", func(t *testing.T) {
-		changes, err := store.GetSubscriptionChanges(ctx, "alice", 0)
+		changes, err := store.GetSubscriptionChanges(ctx, "alice", 0, noUntil)
 		if err != nil {
 			t.Fatalf("GetSubscriptionChanges: %v", err)
 		}
@@ -289,7 +289,7 @@ func TestSQLiteStore_Subscriptions(t *testing.T) {
 	})
 
 	t.Run("subscription changes since future timestamp", func(t *testing.T) {
-		changes, err := store.GetSubscriptionChanges(ctx, "alice", 9999)
+		changes, err := store.GetSubscriptionChanges(ctx, "alice", 9999, noUntil)
 		if err != nil {
 			t.Fatalf("GetSubscriptionChanges: %v", err)
 		}
@@ -354,7 +354,7 @@ func TestSQLiteStore_Subscriptions(t *testing.T) {
 		}
 
 		// Polling since=400 should NOT show feed2 as a change
-		changes, err := store.GetSubscriptionChanges(ctx, "alice", 400)
+		changes, err := store.GetSubscriptionChanges(ctx, "alice", 400, noUntil)
 		if err != nil {
 			t.Fatalf("GetSubscriptionChanges: %v", err)
 		}
@@ -389,7 +389,7 @@ func TestSQLiteStore_ReplaceSubscriptionsRemovesMissing(t *testing.T) {
 	}
 
 	// The removed one should show up in changes feed
-	changes, _ := store.GetSubscriptionChanges(ctx, "alice", 150)
+	changes, _ := store.GetSubscriptionChanges(ctx, "alice", 150, noUntil)
 	var foundRemove bool
 	for _, u := range changes.Remove {
 		if u == "http://c.com" {
@@ -441,7 +441,7 @@ func TestSQLiteStore_DeletedSubNotReechoedOnNextSync(t *testing.T) {
 
 	// Simulate: client receives changes with since=100, server returns timestamp=201 (now+1)
 	// Client uses since=201 on next sync
-	changes, err := store.GetSubscriptionChanges(ctx, "alice", 201)
+	changes, err := store.GetSubscriptionChanges(ctx, "alice", 201, noUntil)
 	if err != nil {
 		t.Fatalf("GetSubscriptionChanges: %v", err)
 	}
@@ -472,7 +472,7 @@ func TestSQLiteStore_WebUIDeleteThenAppSync(t *testing.T) {
 	}
 
 	// App syncs with since=101 (its last sync was right after initial add)
-	changes, err := store.GetSubscriptionChanges(ctx, "alice", 101)
+	changes, err := store.GetSubscriptionChanges(ctx, "alice", 101, noUntil)
 	if err != nil {
 		t.Fatalf("GetSubscriptionChanges: %v", err)
 	}
@@ -569,7 +569,7 @@ func TestSQLiteStore_SubscriptionChanges_IncludesDeletions(t *testing.T) {
 	}
 
 	t.Run("since before both operations returns all changes", func(t *testing.T) {
-		changes, err := store.GetSubscriptionChanges(ctx, "alice", 0)
+		changes, err := store.GetSubscriptionChanges(ctx, "alice", 0, noUntil)
 		if err != nil {
 			t.Fatalf("GetSubscriptionChanges: %v", err)
 		}
@@ -582,7 +582,7 @@ func TestSQLiteStore_SubscriptionChanges_IncludesDeletions(t *testing.T) {
 	})
 
 	t.Run("since between add and delete only returns deletion", func(t *testing.T) {
-		changes, err := store.GetSubscriptionChanges(ctx, "alice", 200)
+		changes, err := store.GetSubscriptionChanges(ctx, "alice", 200, noUntil)
 		if err != nil {
 			t.Fatalf("GetSubscriptionChanges: %v", err)
 		}
@@ -595,7 +595,7 @@ func TestSQLiteStore_SubscriptionChanges_IncludesDeletions(t *testing.T) {
 	})
 
 	t.Run("since after all operations returns nothing", func(t *testing.T) {
-		changes, err := store.GetSubscriptionChanges(ctx, "alice", 9999)
+		changes, err := store.GetSubscriptionChanges(ctx, "alice", 9999, noUntil)
 		if err != nil {
 			t.Fatalf("GetSubscriptionChanges: %v", err)
 		}
@@ -624,7 +624,7 @@ func TestSQLiteStore_SoftDeletePropagatesToChangesFeed(t *testing.T) {
 			t.Fatalf("remove sub: %v", err)
 		}
 
-		changes, err := store.GetSubscriptionChanges(ctx, "alice", 150)
+		changes, err := store.GetSubscriptionChanges(ctx, "alice", 150, noUntil)
 		if err != nil {
 			t.Fatalf("GetSubscriptionChanges: %v", err)
 		}
@@ -648,7 +648,7 @@ func TestSQLiteStore_SoftDeletePropagatesToChangesFeed(t *testing.T) {
 			t.Fatalf("remove web: %v", err)
 		}
 
-		changes, err := store.GetSubscriptionChanges(ctx, "alice", 350)
+		changes, err := store.GetSubscriptionChanges(ctx, "alice", 350, noUntil)
 		if err != nil {
 			t.Fatalf("GetSubscriptionChanges: %v", err)
 		}
@@ -1169,7 +1169,7 @@ func TestSQLiteStore_CrossDeviceSubscriptionSync(t *testing.T) {
 	}
 
 	t.Run("additions from one source visible in changes", func(t *testing.T) {
-		changes, err := store.GetSubscriptionChanges(ctx, "alice", 150)
+		changes, err := store.GetSubscriptionChanges(ctx, "alice", 150, noUntil)
 		if err != nil {
 			t.Fatalf("GetSubscriptionChanges: %v", err)
 		}
@@ -1179,7 +1179,7 @@ func TestSQLiteStore_CrossDeviceSubscriptionSync(t *testing.T) {
 	})
 
 	t.Run("additions visible in changes for any query", func(t *testing.T) {
-		changes, err := store.GetSubscriptionChanges(ctx, "alice", 0)
+		changes, err := store.GetSubscriptionChanges(ctx, "alice", 0, noUntil)
 		if err != nil {
 			t.Fatalf("GetSubscriptionChanges: %v", err)
 		}
@@ -1192,7 +1192,7 @@ func TestSQLiteStore_CrossDeviceSubscriptionSync(t *testing.T) {
 		if err := store.UpdateSubscriptions(ctx, "alice", nil, []string{"http://a.com/feed"}, 300); err != nil {
 			t.Fatalf("UpdateSubscriptions remove: %v", err)
 		}
-		changes, err := store.GetSubscriptionChanges(ctx, "alice", 250)
+		changes, err := store.GetSubscriptionChanges(ctx, "alice", 250, noUntil)
 		if err != nil {
 			t.Fatalf("GetSubscriptionChanges: %v", err)
 		}
@@ -1244,7 +1244,7 @@ func TestSQLiteStore_UserScopedRemoval(t *testing.T) {
 	})
 
 	t.Run("removal shows in changes feed for other device", func(t *testing.T) {
-		changes, err := store.GetSubscriptionChanges(ctx, "alice", 100)
+		changes, err := store.GetSubscriptionChanges(ctx, "alice", 100, noUntil)
 		if err != nil {
 			t.Fatalf("GetSubscriptionChanges: %v", err)
 		}
@@ -1311,7 +1311,7 @@ func TestSQLiteStore_FullSyncWorkflow(t *testing.T) {
 	}
 
 	// Step 2: AntennaPod first sync (since=0) — gets all 5
-	changes, _ := store.GetSubscriptionChanges(ctx, "alice", 0)
+	changes, _ := store.GetSubscriptionChanges(ctx, "alice", 0, noUntil)
 	if len(changes.Add) != 5 {
 		t.Fatalf("step 2: expected 5 adds, got %d", len(changes.Add))
 	}
@@ -1350,7 +1350,7 @@ func TestSQLiteStore_FullSyncWorkflow(t *testing.T) {
 	_ = store.UpdateSubscriptions(ctx, "alice", nil, []string{"http://b.com"}, 460)
 
 	// Step 6: Changes feed with since=461 shows nothing (all deletions happened before 461)
-	changes, _ = store.GetSubscriptionChanges(ctx, "alice", 461)
+	changes, _ = store.GetSubscriptionChanges(ctx, "alice", 461, noUntil)
 	if len(changes.Remove) != 0 {
 		t.Errorf("step 6: expected 0 removes with since=301, got %v", changes.Remove)
 	}
@@ -1370,7 +1370,7 @@ func TestSQLiteStore_FullSyncWorkflow(t *testing.T) {
 	}
 
 	// Step 9: Changes feed correctly shows the removals from PUT
-	changes, _ = store.GetSubscriptionChanges(ctx, "alice", 550)
+	changes, _ = store.GetSubscriptionChanges(ctx, "alice", 550, noUntil)
 	if len(changes.Remove) != 2 {
 		t.Errorf("step 9: expected 2 removes after PUT, got %v", changes.Remove)
 	}
@@ -1405,7 +1405,7 @@ func TestSQLiteStore_MultiDeviceRealWorld(t *testing.T) {
 	}
 
 	// Device 1 syncs and gets device 2's feeds
-	changes, _ := store.GetSubscriptionChanges(ctx, "alice", 101)
+	changes, _ := store.GetSubscriptionChanges(ctx, "alice", 101, noUntil)
 	if len(changes.Add) != 2 {
 		t.Errorf("device 1 should see 2 new feeds from device 2, got %d: %v", len(changes.Add), changes.Add)
 	}
@@ -1418,7 +1418,7 @@ func TestSQLiteStore_MultiDeviceRealWorld(t *testing.T) {
 	}
 
 	// Device 2 syncs — sees tablet1 in remove
-	changes, _ = store.GetSubscriptionChanges(ctx, "alice", 201)
+	changes, _ = store.GetSubscriptionChanges(ctx, "alice", 201, noUntil)
 	var foundRemove bool
 	for _, u := range changes.Remove {
 		if u == "http://tablet1.com" {
@@ -1437,7 +1437,7 @@ func TestSQLiteStore_MultiDeviceRealWorld(t *testing.T) {
 	}
 
 	// Device 2 syncs again — sees tablet1 back in add
-	changes, _ = store.GetSubscriptionChanges(ctx, "alice", 301)
+	changes, _ = store.GetSubscriptionChanges(ctx, "alice", 301, noUntil)
 	var foundAdd bool
 	for _, u := range changes.Add {
 		if u == "http://tablet1.com" {
@@ -1456,7 +1456,7 @@ func TestSQLiteStore_MultiDeviceRealWorld(t *testing.T) {
 	}
 
 	// Device 1 syncs — sees 3 removals
-	changes, _ = store.GetSubscriptionChanges(ctx, "alice", 401)
+	changes, _ = store.GetSubscriptionChanges(ctx, "alice", 401, noUntil)
 	if len(changes.Remove) != 3 {
 		t.Errorf("device 1 should see 3 removals, got %v", changes.Remove)
 	}
@@ -1543,7 +1543,7 @@ func TestSQLiteStore_SyncEdgeCases(t *testing.T) {
 		if err := store.CreateUser(ctx, "bob", "hash", testAccountID); err != nil {
 			t.Fatalf("CreateUser: %v", err)
 		}
-		changes, _ := store.GetSubscriptionChanges(ctx, "bob", 0)
+		changes, _ := store.GetSubscriptionChanges(ctx, "bob", 0, noUntil)
 		if len(changes.Add) != 0 || len(changes.Remove) != 0 {
 			t.Errorf("expected empty changes for new user, got add=%v remove=%v", changes.Add, changes.Remove)
 		}
@@ -1583,7 +1583,7 @@ func TestSQLiteStore_SyncEdgeCases(t *testing.T) {
 		_ = store.UpdateSubscriptions(ctx, "alice", nil, []string{"http://final.com"}, 3100)
 		_ = store.UpdateSubscriptions(ctx, "alice", []string{"http://final.com"}, nil, 3200)
 
-		changes, _ := store.GetSubscriptionChanges(ctx, "alice", 3050)
+		changes, _ := store.GetSubscriptionChanges(ctx, "alice", 3050, noUntil)
 		var inAdd, inRemove bool
 		for _, u := range changes.Add {
 			if u == "http://final.com" {
@@ -1608,7 +1608,7 @@ func TestSQLiteStore_SyncEdgeCases(t *testing.T) {
 
 		_ = store.ReplaceSubscriptions(ctx, "alice", []string{"http://stable.com"}, 4100)
 
-		changes, _ := store.GetSubscriptionChanges(ctx, "alice", 4050)
+		changes, _ := store.GetSubscriptionChanges(ctx, "alice", 4050, noUntil)
 		for _, u := range changes.Add {
 			if u == "http://stable.com" {
 				t.Error("replacing with same list should not generate a change")
@@ -2378,6 +2378,46 @@ func TestSQLiteStore_UsersCRUD(t *testing.T) {
 	})
 }
 
+// GetSubscriptionChanges reports the state as of until: what happened later
+// belongs to the next window.
+func TestSQLiteStore_SubscriptionChangesWindow(t *testing.T) {
+	store := newTestStore(t)
+	ctx := t.Context()
+	must(t, store.CreateUser(ctx, "alice", "hash", testAccountID))
+
+	const a, b, c = "http://a.com", "http://b.com", "http://c.com"
+	must(t, store.UpdateSubscriptions(ctx, "alice", []string{a, b}, nil, 100))
+	must(t, store.UpdateSubscriptions(ctx, "alice", []string{c}, nil, 120))
+	must(t, store.UpdateSubscriptions(ctx, "alice", nil, []string{b}, 150))
+	must(t, store.UpdateSubscriptions(ctx, "alice", nil, []string{c}, 250))
+
+	tests := []struct {
+		name         string
+		since, until int64
+		add, remove  []string
+	}{
+		{"everything before the second removal", 0, 200, []string{a, c}, []string{b}},
+		{"upper bound is exclusive", 0, 120, []string{a, b}, nil},
+		{"later removal is not reported early", 100, 150, []string{a, b, c}, nil},
+		{"next window gets the removal once", 200, 300, nil, []string{c}},
+		{"nothing after the last change", 300, 400, nil, nil},
+		{"empty window", 100, 100, nil, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			changes, err := store.GetSubscriptionChanges(ctx, "alice", tt.since, tt.until)
+			if err != nil {
+				t.Fatalf("GetSubscriptionChanges: %v", err)
+			}
+			slices.Sort(changes.Add)
+			slices.Sort(changes.Remove)
+			if !slices.Equal(changes.Add, tt.add) || !slices.Equal(changes.Remove, tt.remove) {
+				t.Errorf("[%d, %d): add=%v remove=%v, want add=%v remove=%v", tt.since, tt.until, changes.Add, changes.Remove, tt.add, tt.remove)
+			}
+		})
+	}
+}
+
 func TestSQLiteStore_CascadeDeletes(t *testing.T) {
 	store := newTestStore(t)
 	ctx := t.Context()
@@ -2397,7 +2437,7 @@ func TestSQLiteStore_CascadeDeletes(t *testing.T) {
 		if devices, _ := store.ListDevices(ctx, username); len(devices) != 0 {
 			found = append(found, "devices")
 		}
-		if subs, _ := store.GetSubscriptionChanges(ctx, username, 0); len(subs.Add)+len(subs.Remove) != 0 {
+		if subs, _ := store.GetSubscriptionChanges(ctx, username, 0, noUntil); len(subs.Add)+len(subs.Remove) != 0 {
 			found = append(found, "subscriptions")
 		}
 		if eps, _ := store.GetEpisodes(ctx, EpisodeQuery{Username: username}); len(eps) != 0 {
