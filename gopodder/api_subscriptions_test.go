@@ -106,6 +106,56 @@ func TestHandleGetSubscriptions(t *testing.T) {
 	})
 }
 
+func TestHandleGetSubscriptions_Txt(t *testing.T) {
+	store := newFixtureStore(t)
+	addUser(t, store, User{Username: "testuser", PWHash: testHash("testpass")})
+	setSubscriptions(t, store, "testuser", []string{"http://a.com/feed", "http://b.com/feed"})
+	handler := newTestAPI(store).Handler()
+
+	for _, path := range []string{"/subscriptions/testuser.txt", "/subscriptions/testuser/phone1.txt"} {
+		t.Run(path, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, authedRequest(http.MethodGet, path, ""))
+
+			if w.Code != http.StatusOK {
+				t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
+			}
+			if ct := w.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/plain") {
+				t.Errorf("Content-Type = %q, want text/plain", ct)
+			}
+			got := strings.Fields(w.Body.String())
+			slices.Sort(got)
+			if want := []string{"http://a.com/feed", "http://b.com/feed"}; !slices.Equal(got, want) {
+				t.Errorf("body lines = %q, want one URL per line: %q", got, want)
+			}
+		})
+	}
+}
+
+// A username may end in something that looks like a format extension. Only the
+// extension of the request is stripped, not a part of the name.
+func TestUsernameEndingInExtension(t *testing.T) {
+	store := newFixtureStore(t)
+	for _, name := range []string{"bob.txt", "bob.opml", "bob.jsonp", "bob.json"} {
+		addUser(t, store, User{Username: name, PWHash: testHash("testpass")})
+	}
+	handler := newTestAPI(store).Handler()
+
+	for _, name := range []string{"bob.txt", "bob.opml", "bob.jsonp", "bob.json"} {
+		for _, path := range []string{"/api/2/episodes/" + name + ".json", "/api/2/devices/" + name + ".json", "/subscriptions/" + name + ".json"} {
+			t.Run(path, func(t *testing.T) {
+				r := httptest.NewRequest(http.MethodGet, path, nil)
+				r.SetBasicAuth(name, "testpass")
+				w := httptest.NewRecorder()
+				handler.ServeHTTP(w, r)
+				if w.Code != http.StatusOK {
+					t.Errorf("status = %d, want %d", w.Code, http.StatusOK)
+				}
+			})
+		}
+	}
+}
+
 func TestHandleGetAllSubscriptions(t *testing.T) {
 	store := newFixtureStore(t)
 	addUser(t, store, User{Username: "testuser", PWHash: testHash("testpass")})
