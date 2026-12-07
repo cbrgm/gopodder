@@ -1301,11 +1301,8 @@ func TestSQLiteStore_FullSyncWorkflow(t *testing.T) {
 		t.Fatalf("CreateUser: %v", err)
 	}
 
-	// Step 1: Web UI adds 5 subscriptions (using ReactivateSubscription + UpdateSubscriptions)
+	// Step 1: Web UI adds 5 subscriptions
 	webFeeds := []string{"http://a.com", "http://b.com", "http://c.com", "http://d.com", "http://e.com"}
-	for _, u := range webFeeds {
-		_ = store.ReactivateSubscription(ctx, "alice", u, 100)
-	}
 	_ = store.UpdateSubscriptions(ctx, "alice", webFeeds, nil, 100)
 
 	subs, _ := store.GetSubscriptions(ctx, "alice")
@@ -1359,7 +1356,6 @@ func TestSQLiteStore_FullSyncWorkflow(t *testing.T) {
 	}
 
 	// Step 7: Web UI can still re-add a deleted feed
-	_ = store.ReactivateSubscription(ctx, "alice", "http://b.com", 500)
 	_ = store.UpdateSubscriptions(ctx, "alice", []string{"http://b.com"}, nil, 500)
 	subs, _ = store.GetSubscriptions(ctx, "alice")
 	if len(subs) != 4 {
@@ -1555,7 +1551,6 @@ func TestSQLiteStore_SyncEdgeCases(t *testing.T) {
 
 	t.Run("double delete is idempotent", func(t *testing.T) {
 		_ = store.UpdateSubscriptions(ctx, "alice", []string{"http://dup.com"}, nil, 1000)
-		_ = store.ReactivateSubscription(ctx, "alice", "http://dup.com", 1000)
 		_ = store.UpdateSubscriptions(ctx, "alice", []string{"http://dup.com"}, nil, 1000)
 		_ = store.UpdateSubscriptions(ctx, "alice", nil, []string{"http://dup.com"}, 1100)
 		_ = store.UpdateSubscriptions(ctx, "alice", nil, []string{"http://dup.com"}, 1200)
@@ -1571,7 +1566,6 @@ func TestSQLiteStore_SyncEdgeCases(t *testing.T) {
 	t.Run("rapid add-delete-add-delete cycle leaves subscription deleted", func(t *testing.T) {
 		for i := range 5 {
 			ts := int64(2000 + i*2)
-			_ = store.ReactivateSubscription(ctx, "alice", "http://flip.com", ts)
 			_ = store.UpdateSubscriptions(ctx, "alice", []string{"http://flip.com"}, nil, ts)
 			_ = store.UpdateSubscriptions(ctx, "alice", nil, []string{"http://flip.com"}, ts+1)
 		}
@@ -1585,10 +1579,8 @@ func TestSQLiteStore_SyncEdgeCases(t *testing.T) {
 	})
 
 	t.Run("changes feed returns correct state after many operations", func(t *testing.T) {
-		_ = store.ReactivateSubscription(ctx, "alice", "http://final.com", 3000)
 		_ = store.UpdateSubscriptions(ctx, "alice", []string{"http://final.com"}, nil, 3000)
 		_ = store.UpdateSubscriptions(ctx, "alice", nil, []string{"http://final.com"}, 3100)
-		_ = store.ReactivateSubscription(ctx, "alice", "http://final.com", 3200)
 		_ = store.UpdateSubscriptions(ctx, "alice", []string{"http://final.com"}, nil, 3200)
 
 		changes, _ := store.GetSubscriptionChanges(ctx, "alice", 3050)
@@ -1612,7 +1604,6 @@ func TestSQLiteStore_SyncEdgeCases(t *testing.T) {
 	})
 
 	t.Run("ReplaceSubscriptions with exact same list is no-op", func(t *testing.T) {
-		_ = store.ReactivateSubscription(ctx, "alice", "http://stable.com", 4000)
 		_ = store.UpdateSubscriptions(ctx, "alice", []string{"http://stable.com"}, nil, 4000)
 
 		_ = store.ReplaceSubscriptions(ctx, "alice", []string{"http://stable.com"}, 4100)
@@ -2346,16 +2337,6 @@ func TestSQLiteStore_UsersCRUD(t *testing.T) {
 	_ = store.CreateUser(ctx, "alice", testHash("pass"), testAccountID)
 	_ = store.CreateUser(ctx, "bob", testHash("pass"), testAccountID)
 
-	t.Run("list all users", func(t *testing.T) {
-		users, err := store.ListUsers(ctx)
-		if err != nil {
-			t.Fatalf("ListUsers: %v", err)
-		}
-		if len(users) != 2 {
-			t.Errorf("expected 2 users, got %d", len(users))
-		}
-	})
-
 	t.Run("list users by account", func(t *testing.T) {
 		users, err := store.ListUsersByAccount(ctx, testAccountID)
 		if err != nil {
@@ -2393,18 +2374,6 @@ func TestSQLiteStore_UsersCRUD(t *testing.T) {
 		_, err := store.GetUser(ctx, "bob")
 		if err == nil {
 			t.Error("expected error for deleted user")
-		}
-	})
-
-	t.Run("delete users by account", func(t *testing.T) {
-		_ = store.CreateUser(ctx, "temp1", "h", testAccountID)
-		_ = store.CreateUser(ctx, "temp2", "h", testAccountID)
-		if err := store.DeleteUsersByAccount(ctx, testAccountID); err != nil {
-			t.Fatalf("DeleteUsersByAccount: %v", err)
-		}
-		users, _ := store.ListUsersByAccount(ctx, testAccountID)
-		if len(users) != 0 {
-			t.Errorf("expected 0 users, got %d", len(users))
 		}
 	})
 }

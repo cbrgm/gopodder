@@ -332,15 +332,6 @@ func (q *Queries) DeleteUserSessionsOlderThan(ctx context.Context, created int64
 	return err
 }
 
-const deleteUsersByAccount = `-- name: DeleteUsersByAccount :exec
-DELETE FROM users WHERE account_id = $1
-`
-
-func (q *Queries) DeleteUsersByAccount(ctx context.Context, accountID string) error {
-	_, err := q.db.ExecContext(ctx, deleteUsersByAccount, accountID)
-	return err
-}
-
 const getAPIKeysByPrefix = `-- name: GetAPIKeysByPrefix :many
 SELECT id, account_id, name, prefix, hash, role, created_at, last_used FROM api_keys WHERE prefix = $1
 `
@@ -460,11 +451,15 @@ SELECT username, device, podcast, episode, timestamp, guid, action,
        started, position, total, modified
 FROM episodes
 WHERE username = $1 AND modified >= $2
+  AND (podcast = $3 OR $3 = '')
+  AND (device = $4 OR $4 = '')
 `
 
 type GetEpisodesParams struct {
 	Username string
 	Modified int64
+	Podcast  string
+	Device   sql.NullString
 }
 
 type GetEpisodesRow struct {
@@ -482,8 +477,14 @@ type GetEpisodesRow struct {
 }
 
 // Episodes
+// An empty podcast or device means "any".
 func (q *Queries) GetEpisodes(ctx context.Context, arg GetEpisodesParams) ([]GetEpisodesRow, error) {
-	rows, err := q.db.QueryContext(ctx, getEpisodes, arg.Username, arg.Modified)
+	rows, err := q.db.QueryContext(ctx, getEpisodes,
+		arg.Username,
+		arg.Modified,
+		arg.Podcast,
+		arg.Device,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -491,198 +492,6 @@ func (q *Queries) GetEpisodes(ctx context.Context, arg GetEpisodesParams) ([]Get
 	var items []GetEpisodesRow
 	for rows.Next() {
 		var i GetEpisodesRow
-		if err := rows.Scan(
-			&i.Username,
-			&i.Device,
-			&i.Podcast,
-			&i.Episode,
-			&i.Timestamp,
-			&i.Guid,
-			&i.Action,
-			&i.Started,
-			&i.Position,
-			&i.Total,
-			&i.Modified,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const getEpisodesByDevice = `-- name: GetEpisodesByDevice :many
-SELECT username, device, podcast, episode, timestamp, guid, action,
-       started, position, total, modified
-FROM episodes
-WHERE username = $1 AND device = $2 AND modified >= $3
-`
-
-type GetEpisodesByDeviceParams struct {
-	Username string
-	Device   sql.NullString
-	Modified int64
-}
-
-type GetEpisodesByDeviceRow struct {
-	Username  string
-	Device    sql.NullString
-	Podcast   string
-	Episode   string
-	Timestamp sql.NullInt64
-	Guid      sql.NullString
-	Action    string
-	Started   sql.NullInt64
-	Position  sql.NullInt64
-	Total     sql.NullInt64
-	Modified  int64
-}
-
-func (q *Queries) GetEpisodesByDevice(ctx context.Context, arg GetEpisodesByDeviceParams) ([]GetEpisodesByDeviceRow, error) {
-	rows, err := q.db.QueryContext(ctx, getEpisodesByDevice, arg.Username, arg.Device, arg.Modified)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []GetEpisodesByDeviceRow
-	for rows.Next() {
-		var i GetEpisodesByDeviceRow
-		if err := rows.Scan(
-			&i.Username,
-			&i.Device,
-			&i.Podcast,
-			&i.Episode,
-			&i.Timestamp,
-			&i.Guid,
-			&i.Action,
-			&i.Started,
-			&i.Position,
-			&i.Total,
-			&i.Modified,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const getEpisodesByPodcast = `-- name: GetEpisodesByPodcast :many
-SELECT username, device, podcast, episode, timestamp, guid, action,
-       started, position, total, modified
-FROM episodes
-WHERE username = $1 AND podcast = $2 AND modified >= $3
-`
-
-type GetEpisodesByPodcastParams struct {
-	Username string
-	Podcast  string
-	Modified int64
-}
-
-type GetEpisodesByPodcastRow struct {
-	Username  string
-	Device    sql.NullString
-	Podcast   string
-	Episode   string
-	Timestamp sql.NullInt64
-	Guid      sql.NullString
-	Action    string
-	Started   sql.NullInt64
-	Position  sql.NullInt64
-	Total     sql.NullInt64
-	Modified  int64
-}
-
-func (q *Queries) GetEpisodesByPodcast(ctx context.Context, arg GetEpisodesByPodcastParams) ([]GetEpisodesByPodcastRow, error) {
-	rows, err := q.db.QueryContext(ctx, getEpisodesByPodcast, arg.Username, arg.Podcast, arg.Modified)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []GetEpisodesByPodcastRow
-	for rows.Next() {
-		var i GetEpisodesByPodcastRow
-		if err := rows.Scan(
-			&i.Username,
-			&i.Device,
-			&i.Podcast,
-			&i.Episode,
-			&i.Timestamp,
-			&i.Guid,
-			&i.Action,
-			&i.Started,
-			&i.Position,
-			&i.Total,
-			&i.Modified,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const getEpisodesByPodcastAndDevice = `-- name: GetEpisodesByPodcastAndDevice :many
-SELECT username, device, podcast, episode, timestamp, guid, action,
-       started, position, total, modified
-FROM episodes
-WHERE username = $1 AND podcast = $2 AND device = $3 AND modified >= $4
-`
-
-type GetEpisodesByPodcastAndDeviceParams struct {
-	Username string
-	Podcast  string
-	Device   sql.NullString
-	Modified int64
-}
-
-type GetEpisodesByPodcastAndDeviceRow struct {
-	Username  string
-	Device    sql.NullString
-	Podcast   string
-	Episode   string
-	Timestamp sql.NullInt64
-	Guid      sql.NullString
-	Action    string
-	Started   sql.NullInt64
-	Position  sql.NullInt64
-	Total     sql.NullInt64
-	Modified  int64
-}
-
-func (q *Queries) GetEpisodesByPodcastAndDevice(ctx context.Context, arg GetEpisodesByPodcastAndDeviceParams) ([]GetEpisodesByPodcastAndDeviceRow, error) {
-	rows, err := q.db.QueryContext(ctx, getEpisodesByPodcastAndDevice,
-		arg.Username,
-		arg.Podcast,
-		arg.Device,
-		arg.Modified,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []GetEpisodesByPodcastAndDeviceRow
-	for rows.Next() {
-		var i GetEpisodesByPodcastAndDeviceRow
 		if err := rows.Scan(
 			&i.Username,
 			&i.Device,
@@ -1026,42 +835,6 @@ func (q *Queries) ListInactiveAccounts(ctx context.Context, lastActivity sql.Nul
 	return items, nil
 }
 
-const listUsers = `-- name: ListUsers :many
-SELECT u.username, u.account_id, a.username AS account_name
-FROM users u
-JOIN accounts a ON a.id = u.account_id
-ORDER BY u.username
-`
-
-type ListUsersRow struct {
-	Username    string
-	AccountID   string
-	AccountName string
-}
-
-func (q *Queries) ListUsers(ctx context.Context) ([]ListUsersRow, error) {
-	rows, err := q.db.QueryContext(ctx, listUsers)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListUsersRow
-	for rows.Next() {
-		var i ListUsersRow
-		if err := rows.Scan(&i.Username, &i.AccountID, &i.AccountName); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listUsersByAccount = `-- name: ListUsersByAccount :many
 SELECT username, account_id, last_activity FROM users WHERE account_id = $1 ORDER BY username
 `
@@ -1139,22 +912,6 @@ func (q *Queries) ListUsersByAccountWithStats(ctx context.Context, accountID str
 		return nil, err
 	}
 	return items, nil
-}
-
-const reactivateSubscription = `-- name: ReactivateSubscription :exec
-UPDATE subscriptions SET created = $1, deleted = NULL
-WHERE username = $2 AND url = $3 AND deleted IS NOT NULL
-`
-
-type ReactivateSubscriptionParams struct {
-	Created  int64
-	Username string
-	Url      string
-}
-
-func (q *Queries) ReactivateSubscription(ctx context.Context, arg ReactivateSubscriptionParams) error {
-	_, err := q.db.ExecContext(ctx, reactivateSubscription, arg.Created, arg.Username, arg.Url)
-	return err
 }
 
 const updateAPIKeyLastUsed = `-- name: UpdateAPIKeyLastUsed :exec

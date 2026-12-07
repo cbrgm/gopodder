@@ -314,9 +314,6 @@ func (a *API) handleAPIUpdateSubscriptions(w http.ResponseWriter, r *http.Reques
 	}
 
 	now := time.Now().Unix()
-	for _, url := range req.Add {
-		_ = a.store.ReactivateSubscription(r.Context(), username, url, now)
-	}
 	if err := a.store.UpdateSubscriptions(r.Context(), username, req.Add, req.Remove, now); err != nil {
 		a.logger.Error("failed to update subscriptions", "err", err, "username", username)
 		writeJSONError(w, http.StatusInternalServerError, "failed to update subscriptions")

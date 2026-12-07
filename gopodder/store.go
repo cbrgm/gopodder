@@ -31,12 +31,10 @@ type Store interface {
 	DeleteUserSession(ctx context.Context, sessionID string) error
 	DeleteUserSessionsOlderThan(ctx context.Context, cutoff int64) error
 	GetUserBySession(ctx context.Context, sessionID string) (*User, error)
-	ListUsers(ctx context.Context) ([]User, error)
 	ListUsersByAccount(ctx context.Context, accountID string) ([]User, error)
 	ListUsersByAccountWithStats(ctx context.Context, accountID string) ([]UserWithStats, error)
 	// DeleteUser removes the user with its devices, subscriptions, episodes and sessions.
 	DeleteUser(ctx context.Context, username string) error
-	DeleteUsersByAccount(ctx context.Context, accountID string) error
 	SetUserShareToken(ctx context.Context, username string, token *string) error
 	GetUserByShareToken(ctx context.Context, token string) (*User, error)
 
@@ -51,7 +49,6 @@ type Store interface {
 	GetSubscriptionChanges(ctx context.Context, username string, since int64) (*SubscriptionChanges, error)
 	UpdateSubscriptions(ctx context.Context, username string, add, remove []string, timestamp int64) error
 	ReplaceSubscriptions(ctx context.Context, username string, desired []string, timestamp int64) error
-	ReactivateSubscription(ctx context.Context, username, url string, timestamp int64) error
 
 	// Episodes
 	GetEpisodes(ctx context.Context, params EpisodeQuery) ([]Episode, error)
