@@ -608,8 +608,7 @@ func (h *WebHandler) subscribe(w http.ResponseWriter, r *http.Request, username,
 		return
 	}
 	now := time.Now().Unix()
-	if h.writeFailed(w, r, h.store.ReactivateSubscription(r.Context(), username, url, now), "ReactivateSubscription", page) ||
-		h.writeFailed(w, r, h.store.UpdateSubscriptions(r.Context(), username, []string{url}, nil, now), "UpdateSubscriptions", page) {
+	if h.writeFailed(w, r, h.store.UpdateSubscriptions(r.Context(), username, []string{url}, nil, now), "UpdateSubscriptions", page) {
 		return
 	}
 	http.Redirect(w, r, page+"?flash=Subscribed+to+feed.", http.StatusSeeOther)
@@ -623,11 +622,6 @@ func (h *WebHandler) importSubscriptions(w http.ResponseWriter, r *http.Request,
 	}
 	urls = filterValidURLs(urls)
 	now := time.Now().Unix()
-	for _, u := range urls {
-		if h.writeFailed(w, r, h.store.ReactivateSubscription(r.Context(), username, u, now), "ReactivateSubscription", page) {
-			return
-		}
-	}
 	if h.writeFailed(w, r, h.store.UpdateSubscriptions(r.Context(), username, urls, nil, now), "UpdateSubscriptions", page) {
 		return
 	}

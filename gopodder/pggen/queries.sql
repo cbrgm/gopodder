@@ -86,12 +86,6 @@ UPDATE users SET share_token = $1 WHERE username = $2;
 -- name: GetUserByShareToken :one
 SELECT username, account_id, share_token FROM users WHERE share_token = $1;
 
--- name: ListUsers :many
-SELECT u.username, u.account_id, a.username AS account_name
-FROM users u
-JOIN accounts a ON a.id = u.account_id
-ORDER BY u.username;
-
 -- name: ListUsersByAccount :many
 SELECT username, account_id, last_activity FROM users WHERE account_id = $1 ORDER BY username;
 
@@ -105,9 +99,6 @@ ORDER BY u.username;
 
 -- name: DeleteUser :exec
 DELETE FROM users WHERE username = $1;
-
--- name: DeleteUsersByAccount :exec
-DELETE FROM users WHERE account_id = $1;
 
 -- Devices
 -- name: ListDevices :many
@@ -148,10 +139,6 @@ ON CONFLICT(url, username) DO UPDATE SET
     created = CASE WHEN subscriptions.deleted IS NOT NULL THEN EXCLUDED.created ELSE subscriptions.created END,
     deleted = NULL;
 
--- name: ReactivateSubscription :exec
-UPDATE subscriptions SET created = $1, deleted = NULL
-WHERE username = $2 AND url = $3 AND deleted IS NOT NULL;
-
 -- name: DeleteSubscription :exec
 UPDATE subscriptions SET deleted = $1
 WHERE username = $2 AND url = $3 AND deleted IS NULL;
@@ -160,29 +147,14 @@ WHERE username = $2 AND url = $3 AND deleted IS NULL;
 DELETE FROM subscriptions WHERE username = $1;
 
 -- Episodes
+-- An empty podcast or device means "any".
 -- name: GetEpisodes :many
 SELECT username, device, podcast, episode, timestamp, guid, action,
        started, position, total, modified
 FROM episodes
-WHERE username = $1 AND modified >= $2;
-
--- name: GetEpisodesByPodcast :many
-SELECT username, device, podcast, episode, timestamp, guid, action,
-       started, position, total, modified
-FROM episodes
-WHERE username = $1 AND podcast = $2 AND modified >= $3;
-
--- name: GetEpisodesByDevice :many
-SELECT username, device, podcast, episode, timestamp, guid, action,
-       started, position, total, modified
-FROM episodes
-WHERE username = $1 AND device = $2 AND modified >= $3;
-
--- name: GetEpisodesByPodcastAndDevice :many
-SELECT username, device, podcast, episode, timestamp, guid, action,
-       started, position, total, modified
-FROM episodes
-WHERE username = $1 AND podcast = $2 AND device = $3 AND modified >= $4;
+WHERE username = $1 AND modified >= $2
+  AND (podcast = $3 OR $3 = '')
+  AND (device = $4 OR $4 = '');
 
 -- name: DeleteAllUserEpisodes :exec
 DELETE FROM episodes WHERE username = $1;

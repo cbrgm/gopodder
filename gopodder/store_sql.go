@@ -396,21 +396,6 @@ func (s *SQLStore) GetUserBySession(ctx context.Context, sessionID string) (*Use
 	}, nil
 }
 
-func (s *SQLStore) ListUsers(ctx context.Context) ([]User, error) {
-	rows, err := s.queries.ListUsers(ctx)
-	if err != nil {
-		return nil, err
-	}
-	users := make([]User, 0, len(rows))
-	for _, row := range rows {
-		users = append(users, User{
-			Username:  row.Username,
-			AccountID: row.AccountID,
-		})
-	}
-	return users, nil
-}
-
 func (s *SQLStore) ListUsersByAccount(ctx context.Context, accountID string) ([]User, error) {
 	rows, err := s.queries.ListUsersByAccount(ctx, accountID)
 	if err != nil {
@@ -475,10 +460,6 @@ func deleteUser(ctx context.Context, q *pggen.Queries, username string) error {
 		return err
 	}
 	return q.DeleteUser(ctx, username)
-}
-
-func (s *SQLStore) DeleteUsersByAccount(ctx context.Context, accountID string) error {
-	return s.queries.DeleteUsersByAccount(ctx, accountID)
 }
 
 func (s *SQLStore) SetUserShareToken(ctx context.Context, username string, token *string) error {
@@ -623,11 +604,6 @@ func (s *SQLStore) ReplaceSubscriptions(ctx context.Context, username string, de
 	}
 
 	add, remove := diffSubscriptions(existing, desired)
-	for _, url := range add {
-		_ = q.ReactivateSubscription(ctx, pggen.ReactivateSubscriptionParams{
-			Created: timestamp, Username: username, Url: url,
-		})
-	}
 	if err := s.applySubscriptionChanges(ctx, q, username, add, remove, timestamp); err != nil {
 		return err
 	}
@@ -656,78 +632,23 @@ func (s *SQLStore) applySubscriptionChanges(ctx context.Context, q *pggen.Querie
 	return nil
 }
 
-func (s *SQLStore) ReactivateSubscription(ctx context.Context, username, url string, timestamp int64) error {
-	return s.queries.ReactivateSubscription(ctx, pggen.ReactivateSubscriptionParams{
-		Created:  timestamp,
-		Username: username,
-		Url:      url,
-	})
-}
-
 // Episodes
 
 func (s *SQLStore) GetEpisodes(ctx context.Context, params EpisodeQuery) ([]Episode, error) {
-	switch {
-	case params.Podcast != nil && params.Device != nil:
-		rows, err := s.queries.GetEpisodesByPodcastAndDevice(ctx, pggen.GetEpisodesByPodcastAndDeviceParams{
-			Username: params.Username,
-			Podcast:  *params.Podcast,
-			Device:   sql.NullString{String: *params.Device, Valid: true},
-			Modified: params.Since,
-		})
-		if err != nil {
-			return nil, err
-		}
-		eps := make([]Episode, 0, len(rows))
-		for _, r := range rows {
-			eps = append(eps, toEpisode(r.Device, r.Podcast, r.Episode, r.Timestamp, r.Guid, r.Action, r.Started, r.Position, r.Total))
-		}
-		return eps, nil
-
-	case params.Podcast != nil:
-		rows, err := s.queries.GetEpisodesByPodcast(ctx, pggen.GetEpisodesByPodcastParams{
-			Username: params.Username,
-			Podcast:  *params.Podcast,
-			Modified: params.Since,
-		})
-		if err != nil {
-			return nil, err
-		}
-		eps := make([]Episode, 0, len(rows))
-		for _, r := range rows {
-			eps = append(eps, toEpisode(r.Device, r.Podcast, r.Episode, r.Timestamp, r.Guid, r.Action, r.Started, r.Position, r.Total))
-		}
-		return eps, nil
-
-	case params.Device != nil:
-		rows, err := s.queries.GetEpisodesByDevice(ctx, pggen.GetEpisodesByDeviceParams{
-			Username: params.Username,
-			Device:   sql.NullString{String: *params.Device, Valid: true},
-			Modified: params.Since,
-		})
-		if err != nil {
-			return nil, err
-		}
-		eps := make([]Episode, 0, len(rows))
-		for _, r := range rows {
-			eps = append(eps, toEpisode(r.Device, r.Podcast, r.Episode, r.Timestamp, r.Guid, r.Action, r.Started, r.Position, r.Total))
-		}
-		return eps, nil
-
-	default:
-		rows, err := s.queries.GetEpisodes(ctx, pggen.GetEpisodesParams{
-			Username: params.Username,
-			Modified: params.Since,
-		})
-		if err != nil {
-			return nil, err
-		}
-		eps := make([]Episode, 0, len(rows))
-		for _, r := range rows {
-			eps = append(eps, toEpisode(r.Device, r.Podcast, r.Episode, r.Timestamp, r.Guid, r.Action, r.Started, r.Position, r.Total))
-		}
-		return eps, nil
+	rows, err := s.queries.GetEpisodes(ctx, pggen.GetEpisodesParams{
+		Username: params.Username,
+		Modified: params.Since,
+		Podcast:  ptrStringOr(params.Podcast, ""),
+		Device:   sql.NullString{String: ptrStringOr(params.Device, ""), Valid: true},
+	})
+	if err != nil {
+		return nil, err
 	}
+	eps := make([]Episode, 0, len(rows))
+	for _, r := range rows {
+		eps = append(eps, toEpisode(r.Device, r.Podcast, r.Episode, r.Timestamp, r.Guid, r.Action, r.Started, r.Position, r.Total))
+	}
+	return eps, nil
 }
 
 func (s *SQLStore) UpdateEpisodes(ctx context.Context, username string, episodes []Episode, timestamp int64) error {
