@@ -150,17 +150,23 @@ goPodder doesn't need its own backup tooling. Use the standard tools for your da
 
 ### SQLite
 
-The database is a single file. goPodder runs in WAL mode, so you can safely copy it while the server is running
+goPodder runs SQLite in WAL mode. Recent writes live in `gopodder.db-wal` next to the database until they are merged into the main file, so a plain `cp` of `gopodder.db` while the server is running gives you a stale or even empty backup. Don't do that
+
+Use the `sqlite3` CLI instead, it takes a consistent snapshot while the server keeps running:
 
 ```bash
-cp /path/to/gopodder.db /backups/gopodder-$(date +%F).db
+sqlite3 /path/to/gopodder.db ".backup '/backups/gopodder-$(date +%F).db'"
 ```
 
-With Docker Compose (assuming you use a bind mount or named volume):
+With Docker Compose the image has no shell and no `sqlite3`, so stop the server for the copy. On a clean stop everything is merged into the single file:
 
 ```bash
-docker cp gopodder:/data/gopodder.db /backups/gopodder-$(date +%F).db
+docker compose stop gopodder
+docker compose cp gopodder:/data/gopodder.db /backups/gopodder-$(date +%F).db
+docker compose start gopodder
 ```
+
+If you use a bind mount instead of a named volume, the `sqlite3` command above works on the host path without stopping anything
 
 ### PostgreSQL
 
