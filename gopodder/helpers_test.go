@@ -62,11 +62,6 @@ func addUser(t *testing.T, s Store, u User) {
 	if err := s.CreateUser(ctx, u.Username, u.PWHash, u.AccountID); err != nil {
 		t.Fatalf("seed user %q: %v", u.Username, err)
 	}
-	if u.SessionID != nil {
-		if err := s.UpdateUserSession(ctx, u.Username, u.SessionID, ptrOr(u.SessionCreated, time.Now())); err != nil {
-			t.Fatalf("seed user session %q: %v", u.Username, err)
-		}
-	}
 	if u.ShareToken != nil {
 		if err := s.SetUserShareToken(ctx, u.Username, u.ShareToken); err != nil {
 			t.Fatalf("seed share token %q: %v", u.Username, err)
@@ -76,6 +71,13 @@ func addUser(t *testing.T, s Store, u User) {
 		if err := s.UpdateUserLastActivity(ctx, u.Username, *u.LastActivity); err != nil {
 			t.Fatalf("seed user activity %q: %v", u.Username, err)
 		}
+	}
+}
+
+func addUserSession(t *testing.T, s Store, username, sessionID string) {
+	t.Helper()
+	if err := s.CreateUserSession(t.Context(), username, sessionID, time.Now()); err != nil {
+		t.Fatalf("seed user session %q: %v", username, err)
 	}
 }
 

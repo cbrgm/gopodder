@@ -1056,6 +1056,8 @@ func TestHandleSelfChangeAccountPassword(t *testing.T) {
 	})
 
 	t.Run("password too short", func(t *testing.T) {
+		// The successful change above rotated the session.
+		must(t, store.UpdateAccountSession(t.Context(), "u1", &sid, time.Now()))
 		setSetting(t, store, "min_password_length", "10")
 		body := withCSRF("user-session", "current_password=newpass123&password=short&password2=short")
 		r := httptest.NewRequest(http.MethodPost, "/account/password", strings.NewReader(body))

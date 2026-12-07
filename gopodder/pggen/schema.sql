@@ -12,11 +12,20 @@ CREATE TABLE IF NOT EXISTS accounts (
 CREATE TABLE IF NOT EXISTS users (
     username TEXT NOT NULL PRIMARY KEY,
     pwhash TEXT NOT NULL,
+    -- session_id and session_created are unused since sessions moved to
+    -- user_sessions. They stay because nothing can drop a column yet.
     session_id TEXT,
     session_created BIGINT,
     account_id TEXT NOT NULL REFERENCES accounts(id),
     last_activity BIGINT,
     share_token TEXT
+);
+
+-- One row per logged-in device of a sync login.
+CREATE TABLE IF NOT EXISTS user_sessions (
+    id TEXT NOT NULL PRIMARY KEY,
+    username TEXT NOT NULL REFERENCES users(username) ON DELETE CASCADE,
+    created BIGINT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS devices (
@@ -71,6 +80,7 @@ CREATE TABLE IF NOT EXISTS settings (
 CREATE INDEX IF NOT EXISTS idx_accounts_session_id ON accounts(session_id) WHERE session_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_users_session_id ON users(session_id) WHERE session_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_users_account_id ON users(account_id);
+CREATE INDEX IF NOT EXISTS idx_user_sessions_username ON user_sessions(username);
 CREATE INDEX IF NOT EXISTS idx_devices_username ON devices(username);
 CREATE INDEX IF NOT EXISTS idx_subscriptions_username ON subscriptions(username) WHERE deleted IS NULL;
 CREATE INDEX IF NOT EXISTS idx_subscriptions_username_created ON subscriptions(username, created);

@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestHashPassword(t *testing.T) {
@@ -221,12 +220,8 @@ func TestHandleLogin_NoAuth(t *testing.T) {
 
 func TestHandleLogin_RotatesSession(t *testing.T) {
 	store := newFixtureStore(t)
-	sid := "old-session-123"
-	addUser(t, store, User{
-		Username:  "testuser",
-		PWHash:    testHash("testpass"),
-		SessionID: &sid,
-	})
+	addUser(t, store, User{Username: "testuser", PWHash: testHash("testpass")})
+	addUserSession(t, store, "testuser", "old-session-123")
 	api := newTestAPI(store)
 	handler := api.Handler()
 
@@ -263,14 +258,8 @@ func TestHandleLogin_RotatesSession(t *testing.T) {
 
 func TestHandleLogout(t *testing.T) {
 	store := newFixtureStore(t)
-	sid := "session-abc"
-	now := time.Now()
-	addUser(t, store, User{
-		Username:       "testuser",
-		PWHash:         testHash("testpass"),
-		SessionID:      &sid,
-		SessionCreated: &now,
-	})
+	addUser(t, store, User{Username: "testuser", PWHash: testHash("testpass")})
+	addUserSession(t, store, "testuser", "session-abc")
 	api := newTestAPI(store)
 	handler := api.Handler()
 
@@ -288,7 +277,7 @@ func TestHandleLogout(t *testing.T) {
 		}) {
 			t.Error("expected sessionid cookie to be cleared")
 		}
-		if userOf(t, store, "testuser").SessionID != nil {
+		if _, err := store.GetUserBySession(t.Context(), "session-abc"); err == nil {
 			t.Error("session should be invalidated in DB after logout")
 		}
 	})
@@ -306,14 +295,8 @@ func TestHandleLogout(t *testing.T) {
 
 func TestSessionBasedAuth(t *testing.T) {
 	store := newFixtureStore(t)
-	sid := "valid-session"
-	now := time.Now()
-	addUser(t, store, User{
-		Username:       "testuser",
-		PWHash:         testHash("testpass"),
-		SessionID:      &sid,
-		SessionCreated: &now,
-	})
+	addUser(t, store, User{Username: "testuser", PWHash: testHash("testpass")})
+	addUserSession(t, store, "testuser", "valid-session")
 	api := newTestAPI(store)
 	handler := api.Handler()
 

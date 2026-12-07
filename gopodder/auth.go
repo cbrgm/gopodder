@@ -84,7 +84,11 @@ func (a *API) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	sessionID := uuid.New().String()
-	_ = a.store.UpdateUserSession(r.Context(), username, &sessionID, time.Now())
+	if err := a.store.CreateUserSession(r.Context(), username, sessionID, time.Now()); err != nil {
+		a.logger.Error("failed to create session", "err", err, "username", username)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
 
 	maxAgeHours := cmp.Or(settingInt(r.Context(), a.store, SettingSessionMaxAge), defaultSessionMaxAgeHours)
 
@@ -104,10 +108,7 @@ func (a *API) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) handleLogout(w http.ResponseWriter, r *http.Request) {
 	if sessionID := extractSessionCookie(r); sessionID != "" {
-		user, err := a.store.GetUserBySession(r.Context(), sessionID)
-		if err == nil && user != nil {
-			_ = a.store.UpdateUserSession(r.Context(), user.Username, nil, time.Time{})
-		}
+		_ = a.store.DeleteUserSession(r.Context(), sessionID)
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name:   "sessionid",

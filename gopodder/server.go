@@ -104,6 +104,7 @@ func runCleanup(logger *slog.Logger, store Store, stop <-chan struct{}) {
 	run := func() {
 		cleanupEpisodes(logger, store)
 		cleanupInactiveAccounts(logger, store)
+		cleanupUserSessions(logger, store)
 	}
 
 	run()
@@ -147,6 +148,17 @@ func cleanupInactiveAccounts(logger *slog.Logger, store Store) {
 	for _, acct := range accounts {
 		deleteAccountCascade(context.Background(), store, acct.ID)
 		logger.Info("deleted inactive account", "username", acct.Username, "inactive_days", days)
+	}
+}
+
+// cleanupUserSessions drops expired sync sessions. Every login adds a row, so
+// without this the table only grows.
+func cleanupUserSessions(logger *slog.Logger, store Store) {
+	ctx := context.Background()
+	hours := cmp.Or(settingInt(ctx, store, SettingSessionMaxAge), defaultSessionMaxAgeHours)
+	cutoff := time.Now().Add(-time.Duration(hours) * time.Hour).Unix()
+	if err := store.DeleteUserSessionsOlderThan(ctx, cutoff); err != nil {
+		logger.Error("session cleanup failed", "err", err)
 	}
 }
 

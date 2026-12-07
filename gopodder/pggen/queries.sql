@@ -44,14 +44,14 @@ WHERE a.role != 'admin'
 UPDATE accounts SET username = $1 WHERE id = $2;
 
 -- name: UpdateAccountPassword :exec
-UPDATE accounts SET pwhash = $1 WHERE id = $2;
+UPDATE accounts SET pwhash = $1, session_id = NULL, session_created = NULL WHERE id = $2;
 
 -- name: UpdateAccountRole :exec
 UPDATE accounts SET role = $1 WHERE id = $2;
 
 -- Users (gPodder API)
 -- name: GetUser :one
-SELECT username, pwhash, session_id, account_id, last_activity, share_token FROM users WHERE username = $1;
+SELECT username, pwhash, account_id, last_activity, share_token FROM users WHERE username = $1;
 
 -- name: CreateUser :exec
 INSERT INTO users (username, pwhash, account_id) VALUES ($1, $2, $3);
@@ -59,14 +59,26 @@ INSERT INTO users (username, pwhash, account_id) VALUES ($1, $2, $3);
 -- name: UpdateUserPassword :exec
 UPDATE users SET pwhash = $1 WHERE username = $2;
 
--- name: UpdateUserSession :exec
-UPDATE users SET session_id = $1, session_created = $2 WHERE username = $3;
+-- name: CreateUserSession :exec
+INSERT INTO user_sessions (id, username, created) VALUES ($1, $2, $3);
+
+-- name: DeleteUserSession :exec
+DELETE FROM user_sessions WHERE id = $1;
+
+-- name: DeleteUserSessionsByUser :exec
+DELETE FROM user_sessions WHERE username = $1;
+
+-- name: DeleteUserSessionsOlderThan :exec
+DELETE FROM user_sessions WHERE created < $1;
 
 -- name: UpdateUserLastActivity :exec
 UPDATE users SET last_activity = $1 WHERE username = $2;
 
 -- name: GetUserBySession :one
-SELECT username, pwhash, session_id, session_created, account_id, last_activity FROM users WHERE session_id = $1;
+SELECT u.username, u.pwhash, s.created AS session_created, u.account_id, u.last_activity
+FROM user_sessions s
+JOIN users u ON u.username = s.username
+WHERE s.id = $1;
 
 -- name: UpdateUserShareToken :exec
 UPDATE users SET share_token = $1 WHERE username = $2;

@@ -3,23 +3,17 @@ package gopodder
 import (
 	"cmp"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http"
-	"sync"
 )
 
-var getCSRFSecret = sync.OnceValue(func() []byte {
-	secret := make([]byte, 32)
-	_, _ = rand.Read(secret)
-	return secret
-})
-
+// generateCSRFToken derives the token from the session ID. The session ID is a
+// secret only the logged-in browser has, so no server-side key is needed and
+// tokens stay valid across restarts and instances.
 func generateCSRFToken(sessionID string) string {
-	mac := hmac.New(sha256.New, getCSRFSecret())
-	mac.Write([]byte(sessionID))
-	return hex.EncodeToString(mac.Sum(nil))
+	sum := sha256.Sum256([]byte("csrf:" + sessionID))
+	return hex.EncodeToString(sum[:])
 }
 
 func validCSRFToken(token, sessionID string) bool {

@@ -26,7 +26,9 @@ type Store interface {
 	CreateUser(ctx context.Context, username, pwhash, accountID string) error
 	UpdateUserPassword(ctx context.Context, username, pwhash string) error
 	UpdateUserLastActivity(ctx context.Context, username string, t time.Time) error
-	UpdateUserSession(ctx context.Context, username string, sessionID *string, now time.Time) error
+	CreateUserSession(ctx context.Context, username, sessionID string, now time.Time) error
+	DeleteUserSession(ctx context.Context, sessionID string) error
+	DeleteUserSessionsOlderThan(ctx context.Context, cutoff int64) error
 	GetUserBySession(ctx context.Context, sessionID string) (*User, error)
 	ListUsers(ctx context.Context) ([]User, error)
 	ListUsersByAccount(ctx context.Context, accountID string) ([]User, error)
@@ -103,8 +105,7 @@ type Account struct {
 type User struct {
 	Username       string
 	PWHash         string
-	SessionID      *string
-	SessionCreated *time.Time
+	SessionCreated *time.Time // set by GetUserBySession only
 	AccountID      string
 	LastActivity   *time.Time
 	ShareToken     *string
