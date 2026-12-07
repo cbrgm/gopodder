@@ -2,6 +2,7 @@ package gopodder
 
 import (
 	"encoding/json/v2"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -344,3 +345,42 @@ func TestHandleGetAllSubscriptions_OPML(t *testing.T) {
 	}
 }
 
+
+// recordingMetrics remembers the path label of every counted request.
+type recordingMetrics struct {
+	noopMetrics
+	paths []string
+}
+
+func (m *recordingMetrics) IncHTTPRequest(_, path string, _ int) { m.paths = append(m.paths, path) }
+
+// Paths nobody registered must not become label values: a scanner would create
+// a new time series with every path it tries.
+func TestRequestMetrics_UnknownPathsShareOneLabel(t *testing.T) {
+	metrics := &recordingMetrics{}
+	api := NewAPI(slog.Default(), newFixtureStore(t), metrics, BuildInfo{}, "127.0.0.1:8080", "sqlite")
+	handler := api.Handler()
+
+	tests := []struct {
+		path string
+		want string
+	}{
+		{"/healthz", "/healthz"},
+		{"/api/2/devices/alice.json", "/api/v2"},
+		{"/api/v1/users", "/api/v1"},
+		{"/login", "/login"},
+		{"/wp-admin/setup.php", "other"},
+		{"/phpmyadmin/index.php", "other"},
+		{"/.env", "other"},
+		{"/cgi-bin/luci", "other"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.path, func(t *testing.T) {
+			metrics.paths = nil
+			handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, tt.path, nil))
+			if len(metrics.paths) != 1 || metrics.paths[0] != tt.want {
+				t.Errorf("path label = %q, want %q", metrics.paths, tt.want)
+			}
+		})
+	}
+}
