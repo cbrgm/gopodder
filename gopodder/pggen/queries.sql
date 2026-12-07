@@ -37,7 +37,8 @@ WHERE a.role != 'admin'
   AND COALESCE(
     (SELECT MAX(u.last_activity) FROM users u WHERE u.account_id = a.id),
     a.created_at
-  ) < $1;
+  ) < $1
+  AND COALESCE(a.last_login, 0) < $1;
 
 -- name: UpdateAccountUsername :exec
 UPDATE accounts SET username = $1 WHERE id = $2;
