@@ -717,7 +717,7 @@ templ SettingsPage(data SettingsPageData) {
 					<label for="inactive-account-days">Delete inactive accounts after (days)</label>
 					<input type="number" id="inactive-account-days" name="inactive_account_days" value={ fmt.Sprint(data.InactiveAccountDays) } min="0" max="3650"/>
 				</div>
-				<p class="setting-desc">Accounts with no sync activity for this long are automatically deleted along with all their data. Only non-admin accounts are affected. Set to 0 to disable (default). Minimum 30 days when enabled.</p>
+				<p class="setting-desc">Accounts with no sync activity and no web login for this long are automatically deleted along with all their data. Only non-admin accounts are affected. Set to 0 to disable (default). Minimum 30 days when enabled.</p>
 			</div>
 			<div class="actions">
 				<button type="submit" class="btn btn-primary">Save Settings</button>

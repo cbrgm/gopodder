@@ -1947,6 +1947,24 @@ func TestSQLiteStore_ListInactiveAccounts(t *testing.T) {
 		t.Fatalf("CreateAccount: %v", err)
 	}
 
+	// Old account without sync activity, but its owner still uses the web UI.
+	webOnlyAcctID := "web-only-acct"
+	if err := store.CreateAccount(ctx, webOnlyAcctID, "webonly", "hash", RoleStandard, now.AddDate(0, -3, 0)); err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	if err := store.UpdateAccountLastLogin(ctx, webOnlyAcctID, now.AddDate(0, 0, -2)); err != nil {
+		t.Fatalf("UpdateAccountLastLogin: %v", err)
+	}
+
+	// Neither synced nor logged in for months.
+	staleLoginAcctID := "stale-login-acct"
+	if err := store.CreateAccount(ctx, staleLoginAcctID, "stalelogin", "hash", RoleStandard, now.AddDate(0, -6, 0)); err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	if err := store.UpdateAccountLastLogin(ctx, staleLoginAcctID, now.AddDate(0, -3, 0)); err != nil {
+		t.Fatalf("UpdateAccountLastLogin: %v", err)
+	}
+
 	accounts, err := store.ListInactiveAccounts(ctx, cutoff)
 	if err != nil {
 		t.Fatalf("ListInactiveAccounts: %v", err)
@@ -1965,6 +1983,12 @@ func TestSQLiteStore_ListInactiveAccounts(t *testing.T) {
 	}
 	if inactive["oldadmin"] {
 		t.Error("admin account should never be listed as inactive")
+	}
+	if inactive["webonly"] {
+		t.Error("account with a web login 2 days ago should not be listed as inactive")
+	}
+	if !inactive["stalelogin"] {
+		t.Error("account with last web login 3 months ago should be listed as inactive")
 	}
 	if inactive["testaccount"] {
 		t.Error("the test fixture admin account should not be listed")

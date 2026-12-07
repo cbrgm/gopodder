@@ -955,6 +955,7 @@ WHERE a.role != 'admin'
     (SELECT MAX(u.last_activity) FROM users u WHERE u.account_id = a.id),
     a.created_at
   ) < $1
+  AND COALESCE(a.last_login, 0) < $1
 `
 
 type ListInactiveAccountsRow struct {
