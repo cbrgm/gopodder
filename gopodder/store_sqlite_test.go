@@ -12,11 +12,7 @@ const testAccountID = "test-account-id"
 
 func newTestStore(t *testing.T) *SQLStore {
 	t.Helper()
-	store, err := NewSQLiteStore(":memory:")
-	if err != nil {
-		t.Fatalf("NewSQLiteStore: %v", err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
+	store := openTestStore(t)
 	if err := store.CreateAccount(t.Context(), testAccountID, "testaccount", "hash", RoleAdmin, time.Now()); err != nil {
 		t.Fatalf("CreateAccount: %v", err)
 	}

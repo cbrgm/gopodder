@@ -2,23 +2,66 @@ package gopodder
 
 import (
 	"cmp"
+	"database/sql"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
 	"strings"
 	"testing"
 	"time"
+	"uuid"
 )
 
-// newFixtureStore returns a real in-memory store holding the admin account the
-// handler tests log in with.
-func newFixtureStore(t *testing.T) *SQLStore {
+// openTestStore returns an empty store. It is in-memory SQLite, unless
+// GOPODDER_TEST_POSTGRES holds a Postgres DSN: then every test gets its own
+// throwaway schema in that database, so the same tests cover both backends.
+func openTestStore(t *testing.T) *SQLStore {
 	t.Helper()
-	s, err := NewSQLiteStore(":memory:")
+	dsn := os.Getenv("GOPODDER_TEST_POSTGRES")
+	if dsn == "" {
+		s, err := NewSQLiteStore(":memory:")
+		if err != nil {
+			t.Fatalf("NewSQLiteStore: %v", err)
+		}
+		t.Cleanup(func() { _ = s.Close() })
+		return s
+	}
+
+	u, err := url.Parse(dsn)
 	if err != nil {
-		t.Fatalf("NewSQLiteStore: %v", err)
+		t.Fatalf("parsing GOPODDER_TEST_POSTGRES: %v", err)
+	}
+	admin, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatalf("opening postgres: %v", err)
+	}
+	schema := "t_" + strings.ReplaceAll(uuid.New().String(), "-", "")
+	if _, err := admin.Exec("CREATE SCHEMA " + schema); err != nil {
+		t.Fatalf("creating test schema: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = admin.Exec("DROP SCHEMA " + schema + " CASCADE")
+		_ = admin.Close()
+	})
+
+	q := u.Query()
+	q.Set("search_path", schema)
+	u.RawQuery = q.Encode()
+	s, err := NewPostgresStore(u.String())
+	if err != nil {
+		t.Fatalf("NewPostgresStore: %v", err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
+	return s
+}
+
+// newFixtureStore returns a real store holding the admin account the handler
+// tests log in with.
+func newFixtureStore(t *testing.T) *SQLStore {
+	t.Helper()
+	s := openTestStore(t)
 	addAccount(t, s, Account{ID: "admin-id", Username: "admin", PWHash: testHash("admin"), Role: RoleAdmin})
 	return s
 }

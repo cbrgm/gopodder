@@ -1,0 +1,53 @@
+---
+name: postgres-test
+
+# Not rendered from the skeleton templates: the Postgres backend is specific to
+# this repository. Runs the same tests as go-lint-test, against Postgres.
+
+"on":
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  testing:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: gopodder
+          POSTGRES_DB: gopodder
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout source
+        id: source
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      - name: Setup golang
+        id: golang
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: .go-version
+
+      - name: Run test
+        id: test
+        env:
+          GOPODDER_TEST_POSTGRES: postgres://postgres:gopodder@localhost:5432/gopodder?sslmode=disable
+        run: make test
+...
