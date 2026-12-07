@@ -42,9 +42,6 @@ func TestSQLiteStore_CreateAndGetUser(t *testing.T) {
 	if user.PWHash != pwhash {
 		t.Errorf("pwhash mismatch")
 	}
-	if user.SessionID != nil {
-		t.Errorf("session should be nil initially, got %q", *user.SessionID)
-	}
 }
 
 func TestSQLiteStore_GetUser_NotFound(t *testing.T) {
@@ -78,27 +75,60 @@ func TestSQLiteStore_SessionManagement(t *testing.T) {
 		t.Fatalf("CreateUser: %v", err)
 	}
 
-	sid := "session-123"
-	if err := store.UpdateUserSession(ctx, "bob", &sid, time.Now()); err != nil {
-		t.Fatalf("UpdateUserSession: %v", err)
+	resolves := func(sessionID string) bool {
+		user, err := store.GetUserBySession(ctx, sessionID)
+		return err == nil && user.Username == "bob"
+	}
+	create := func(sessionID string, created time.Time) {
+		t.Helper()
+		if err := store.CreateUserSession(ctx, "bob", sessionID, created); err != nil {
+			t.Fatalf("CreateUserSession(%s): %v", sessionID, err)
+		}
 	}
 
-	user, err := store.GetUserBySession(ctx, "session-123")
+	now := time.Now()
+	create("phone", now)
+	create("laptop", now)
+
+	user, err := store.GetUserBySession(ctx, "phone")
 	if err != nil {
 		t.Fatalf("GetUserBySession: %v", err)
 	}
-	if user.Username != "bob" {
-		t.Errorf("username = %q, want %q", user.Username, "bob")
+	if user.Username != "bob" || user.SessionCreated == nil || user.SessionCreated.Unix() != now.Unix() {
+		t.Errorf("got username=%q created=%v, want bob/%v", user.Username, user.SessionCreated, now.Unix())
 	}
 
-	if err := store.UpdateUserSession(ctx, "bob", nil, time.Time{}); err != nil {
-		t.Fatalf("UpdateUserSession(nil): %v", err)
-	}
+	t.Run("deleting one session keeps the other", func(t *testing.T) {
+		must(t, store.DeleteUserSession(ctx, "laptop"))
+		if resolves("laptop") || !resolves("phone") {
+			t.Errorf("laptop resolves = %v, phone resolves = %v, want false/true", resolves("laptop"), resolves("phone"))
+		}
+	})
 
-	_, err = store.GetUserBySession(ctx, "session-123")
-	if err == nil {
-		t.Fatal("expected error after session cleared")
-	}
+	t.Run("password change ends all sessions", func(t *testing.T) {
+		create("laptop", now)
+		must(t, store.UpdateUserPassword(ctx, "bob", "newhash"))
+		if resolves("laptop") || resolves("phone") {
+			t.Error("sessions survived the password change")
+		}
+	})
+
+	t.Run("cleanup drops only expired sessions", func(t *testing.T) {
+		create("old", now.Add(-48*time.Hour))
+		create("fresh", now)
+		must(t, store.DeleteUserSessionsOlderThan(ctx, now.Add(-24*time.Hour).Unix()))
+		if resolves("old") || !resolves("fresh") {
+			t.Errorf("old resolves = %v, fresh resolves = %v, want false/true", resolves("old"), resolves("fresh"))
+		}
+	})
+
+	t.Run("a new user with the same name does not inherit sessions", func(t *testing.T) {
+		must(t, store.DeleteUser(ctx, "bob"))
+		must(t, store.CreateUser(ctx, "bob", testHash("pass"), testAccountID))
+		if resolves("fresh") {
+			t.Error("session of the deleted user resolves to the new one")
+		}
+	})
 }
 
 func TestSQLiteStore_GetUserBySession_NotFound(t *testing.T) {
