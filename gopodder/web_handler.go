@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"runtime"
 	"strconv"
 	"strings"
@@ -165,30 +166,13 @@ func (h *WebHandler) handleSetupSubmit(w http.ResponseWriter, r *http.Request) {
 
 	username := r.FormValue("username")
 	password := r.FormValue("password")
-	password2 := r.FormValue("password2")
 
-	if username == "" || password == "" {
-		_ = web.SetupPage("Username and password are required.").Render(r.Context(), w)
-		return
-	}
-	if !isValidUsername(username) {
-		_ = web.SetupPage("Username must be 1-64 characters and contain only letters, numbers, dots, dashes, or underscores.").Render(r.Context(), w)
-		return
-	}
-	if password != password2 {
+	if password != r.FormValue("password2") {
 		_ = web.SetupPage("Passwords do not match.").Render(r.Context(), w)
 		return
 	}
-	pwhash, msg := h.hashNewPassword(r.Context(), password)
-	if msg != "" {
-		_ = web.SetupPage(msg).Render(r.Context(), w)
-		return
-	}
-
-	id := uuid.New().String()
-	if err := h.store.CreateAccount(r.Context(), id, username, pwhash, RoleAdmin, time.Now()); err != nil {
-		h.logger.Error("failed to create initial admin account", "err", err)
-		_ = web.SetupPage("Failed to create account.").Render(r.Context(), w)
+	if _, _, err := createAccount(r.Context(), h.store, username, password, RoleAdmin); err != nil {
+		_ = web.SetupPage(h.createErrorText(err, "account", username)).Render(r.Context(), w)
 		return
 	}
 
@@ -471,32 +455,9 @@ func (h *WebHandler) handleSelfCreateUser(w http.ResponseWriter, r *http.Request
 		http.Redirect(w, r, "/users?error=User+creation+is+disabled.", http.StatusSeeOther)
 		return
 	}
-	if userLimitReached(r.Context(), h.store, acct.ID) {
-		http.Redirect(w, r, "/users?error=User+limit+reached.+Cannot+create+more+users.", http.StatusSeeOther)
-		return
-	}
 	username := r.FormValue("username")
-	password := r.FormValue("password")
-	if username == "" || password == "" {
-		http.Redirect(w, r, "/users?error=Username+and+password+are+required.", http.StatusSeeOther)
-		return
-	}
-	if !isValidUsername(username) {
-		http.Redirect(w, r, "/users?error=Username+must+be+1-64+characters+using+only+letters,+numbers,+dots,+dashes,+or+underscores.", http.StatusSeeOther)
-		return
-	}
-	pwhash, msg := h.hashNewPassword(r.Context(), password)
-	if msg != "" {
-		http.Redirect(w, r, "/users?error="+msg, http.StatusSeeOther)
-		return
-	}
-	if _, err := h.store.GetUser(r.Context(), username); err == nil {
-		http.Redirect(w, r, "/users?error=Username+already+exists.+Please+choose+a+different+name.", http.StatusSeeOther)
-		return
-	}
-	if err := h.store.CreateUser(r.Context(), username, pwhash, acct.ID); err != nil {
-		h.logger.Error("failed to create gpodder user", "err", err, "username", username, "account", acct.Username)
-		http.Redirect(w, r, "/users?error=Failed+to+create+user.", http.StatusSeeOther)
+	if err := createUser(r.Context(), h.store, acct.ID, username, r.FormValue("password")); err != nil {
+		http.Redirect(w, r, "/users?error="+url.QueryEscape(h.createErrorText(err, "user", username)), http.StatusSeeOther)
 		return
 	}
 	h.logger.Info("gpodder user created", "username", username, "account", acct.Username)
@@ -806,32 +767,9 @@ func (h *WebHandler) handleAccountEditPage(w http.ResponseWriter, r *http.Reques
 
 func (h *WebHandler) handleCreateAccount(w http.ResponseWriter, r *http.Request) {
 	username := r.FormValue("username")
-	password := r.FormValue("password")
-	role := r.FormValue("role")
-	if username == "" || password == "" {
-		http.Redirect(w, r, "/admin/accounts?error=Username+and+password+are+required.", http.StatusSeeOther)
-		return
-	}
-	if !isValidUsername(username) {
-		http.Redirect(w, r, "/admin/accounts?error=Username+must+be+1-64+characters+using+only+letters,+numbers,+dots,+dashes,+or+underscores.", http.StatusSeeOther)
-		return
-	}
-	pwhash, msg := h.hashNewPassword(r.Context(), password)
-	if msg != "" {
-		http.Redirect(w, r, "/admin/accounts?error="+msg, http.StatusSeeOther)
-		return
-	}
-	if role != RoleAdmin {
-		role = RoleStandard
-	}
-	if _, err := h.store.GetAccount(r.Context(), username); err == nil {
-		http.Redirect(w, r, "/admin/accounts?error=Username+already+exists.", http.StatusSeeOther)
-		return
-	}
-	id := uuid.New().String()
-	if err := h.store.CreateAccount(r.Context(), id, username, pwhash, role, time.Now()); err != nil {
-		h.logger.Error("failed to create account", "err", err, "username", username)
-		http.Redirect(w, r, "/admin/accounts?error=Failed+to+create+account.", http.StatusSeeOther)
+	_, role, err := createAccount(r.Context(), h.store, username, r.FormValue("password"), r.FormValue("role"))
+	if err != nil {
+		http.Redirect(w, r, "/admin/accounts?error="+url.QueryEscape(h.createErrorText(err, "account", username)), http.StatusSeeOther)
 		return
 	}
 	h.logger.Info("account created", "username", username, "role", role)
@@ -934,31 +872,8 @@ func (h *WebHandler) handleUserDetail(w http.ResponseWriter, r *http.Request) {
 func (h *WebHandler) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 	accountID := r.PathValue("id")
 	username := r.FormValue("username")
-	password := r.FormValue("password")
-	if username == "" || password == "" {
-		http.Redirect(w, r, "/admin/accounts/"+accountID+"?error=Username+and+password+are+required.", http.StatusSeeOther)
-		return
-	}
-	if !isValidUsername(username) {
-		http.Redirect(w, r, "/admin/accounts/"+accountID+"?error=Username+must+be+1-64+characters+using+only+letters,+numbers,+dots,+dashes,+or+underscores.", http.StatusSeeOther)
-		return
-	}
-	pwhash, msg := h.hashNewPassword(r.Context(), password)
-	if msg != "" {
-		http.Redirect(w, r, "/admin/accounts/"+accountID+"?error="+msg, http.StatusSeeOther)
-		return
-	}
-	if userLimitReached(r.Context(), h.store, accountID) {
-		http.Redirect(w, r, "/admin/accounts/"+accountID+"?error=User+limit+reached.+Cannot+create+more+users.", http.StatusSeeOther)
-		return
-	}
-	if _, err := h.store.GetUser(r.Context(), username); err == nil {
-		http.Redirect(w, r, "/admin/accounts/"+accountID+"?error=Username+already+exists.+Please+choose+a+different+name.", http.StatusSeeOther)
-		return
-	}
-	if err := h.store.CreateUser(r.Context(), username, pwhash, accountID); err != nil {
-		h.logger.Error("failed to create gpodder user", "err", err, "username", username)
-		http.Redirect(w, r, "/admin/accounts/"+accountID+"?error=Failed+to+create+user.", http.StatusSeeOther)
+	if err := createUser(r.Context(), h.store, accountID, username, r.FormValue("password")); err != nil {
+		http.Redirect(w, r, "/admin/accounts/"+accountID+"?error="+url.QueryEscape(h.createErrorText(err, "user", username)), http.StatusSeeOther)
 		return
 	}
 	h.logger.Info("gpodder user created", "username", username, "account_id", accountID)
@@ -993,35 +908,13 @@ func (h *WebHandler) handleRegisterSubmit(w http.ResponseWriter, r *http.Request
 
 	username := r.FormValue("username")
 	password := r.FormValue("password")
-	password2 := r.FormValue("password2")
 
-	if username == "" || password == "" {
-		_ = web.RegisterPage(web.RegisterPageData{Error: "Username and password are required."}).Render(r.Context(), w)
-		return
-	}
-	if !isValidUsername(username) {
-		_ = web.RegisterPage(web.RegisterPageData{Error: "Username must be 1-64 characters and contain only letters, numbers, dots, dashes, or underscores."}).Render(r.Context(), w)
-		return
-	}
-	if password != password2 {
+	if password != r.FormValue("password2") {
 		_ = web.RegisterPage(web.RegisterPageData{Error: "Passwords do not match."}).Render(r.Context(), w)
 		return
 	}
-	pwhash, msg := h.hashNewPassword(r.Context(), password)
-	if msg != "" {
-		_ = web.RegisterPage(web.RegisterPageData{Error: msg}).Render(r.Context(), w)
-		return
-	}
-
-	if _, err := h.store.GetAccount(r.Context(), username); err == nil {
-		_ = web.RegisterPage(web.RegisterPageData{Error: "Username already exists. Please choose a different name."}).Render(r.Context(), w)
-		return
-	}
-
-	id := uuid.New().String()
-	if err := h.store.CreateAccount(r.Context(), id, username, pwhash, RoleStandard, time.Now()); err != nil {
-		h.logger.Error("failed to create self-registered account", "err", err, "username", username)
-		_ = web.RegisterPage(web.RegisterPageData{Error: "Failed to create account."}).Render(r.Context(), w)
+	if _, _, err := createAccount(r.Context(), h.store, username, password, RoleStandard); err != nil {
+		_ = web.RegisterPage(web.RegisterPageData{Error: h.createErrorText(err, "account", username)}).Render(r.Context(), w)
 		return
 	}
 
@@ -1134,22 +1027,22 @@ func parseSettingInt(s string) (int, bool) {
 	return n, true
 }
 
-func (h *WebHandler) checkPasswordLength(ctx context.Context, password string) string {
-	minLen := minPasswordLength(ctx, h.store)
-	if int64(len(password)) < minLen {
-		return fmt.Sprintf("Password must be at least %d characters.", minLen)
+// createErrorText is the message shown for a failed createUser or
+// createAccount. Internal errors are logged, not shown.
+func (h *WebHandler) createErrorText(err error, what, username string) string {
+	if msg, ok := createErrorMessage(err); ok {
+		return msg
 	}
-	if len(password) > maxPasswordBytes {
-		return fmt.Sprintf("Password must be at most %d bytes long.", maxPasswordBytes)
-	}
-	return ""
+	h.logger.Error("failed to create "+what, "err", err, "username", username)
+	return "Failed to create " + what + "."
 }
 
 // hashNewPassword validates and hashes a password chosen by a user. It returns
 // either a usable hash or a message to show the user, never both empty, so a
 // rejected password can never be stored as an empty hash.
 func (h *WebHandler) hashNewPassword(ctx context.Context, password string) (hash, errMsg string) {
-	if msg := h.checkPasswordLength(ctx, password); msg != "" {
+	if err := checkPasswordLength(ctx, h.store, password); err != nil {
+		msg, _ := createErrorMessage(err)
 		return "", msg
 	}
 	hash, err := hashPassword(password)

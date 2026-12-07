@@ -764,28 +764,32 @@ func TestHandleSettingsSave_MaxUsers(t *testing.T) {
 
 func TestCheckPasswordLength(t *testing.T) {
 	store := newFixtureStore(t)
-	api := newTestAPI(store)
-	h := NewWebHandler(api)
+	check := func(password string) string {
+		if err := checkPasswordLength(t.Context(), store, password); err != nil {
+			return err.Error()
+		}
+		return ""
+	}
 
 	t.Run("no limit set enforces default minimum 8", func(t *testing.T) {
-		if msg := h.checkPasswordLength(t.Context(), "short"); msg == "" {
+		if msg := check("short"); msg == "" {
 			t.Error("expected error for password shorter than default minimum 8")
 		}
-		if msg := h.checkPasswordLength(t.Context(), "longpass"); msg != "" {
+		if msg := check("longpass"); msg != "" {
 			t.Errorf("expected empty for 8-char password, got %q", msg)
 		}
 	})
 
 	t.Run("limit 0 enforces default minimum 8", func(t *testing.T) {
 		setSetting(t, store, SettingMinPasswordLength, "0")
-		if msg := h.checkPasswordLength(t.Context(), "short"); msg == "" {
+		if msg := check("short"); msg == "" {
 			t.Error("expected error for password shorter than default minimum 8")
 		}
 	})
 
 	t.Run("password too short", func(t *testing.T) {
 		setSetting(t, store, SettingMinPasswordLength, "8")
-		msg := h.checkPasswordLength(t.Context(), "short")
+		msg := check("short")
 		if msg == "" {
 			t.Error("expected error for short password")
 		}
@@ -796,28 +800,28 @@ func TestCheckPasswordLength(t *testing.T) {
 
 	t.Run("password exactly at minimum", func(t *testing.T) {
 		setSetting(t, store, SettingMinPasswordLength, "8")
-		if msg := h.checkPasswordLength(t.Context(), "12345678"); msg != "" {
+		if msg := check("12345678"); msg != "" {
 			t.Errorf("expected empty for exact-length password, got %q", msg)
 		}
 	})
 
 	t.Run("password over minimum", func(t *testing.T) {
 		setSetting(t, store, SettingMinPasswordLength, "8")
-		if msg := h.checkPasswordLength(t.Context(), "longenoughpassword"); msg != "" {
+		if msg := check("longenoughpassword"); msg != "" {
 			t.Errorf("expected empty for long password, got %q", msg)
 		}
 	})
 
 	t.Run("password exactly at bcrypt limit", func(t *testing.T) {
 		setSetting(t, store, SettingMinPasswordLength, "8")
-		if msg := h.checkPasswordLength(t.Context(), strings.Repeat("a", 72)); msg != "" {
+		if msg := check(strings.Repeat("a", 72)); msg != "" {
 			t.Errorf("expected empty for 72-byte password, got %q", msg)
 		}
 	})
 
 	t.Run("password over bcrypt limit", func(t *testing.T) {
 		setSetting(t, store, SettingMinPasswordLength, "8")
-		msg := h.checkPasswordLength(t.Context(), strings.Repeat("a", 73))
+		msg := check(strings.Repeat("a", 73))
 		if msg == "" {
 			t.Fatal("expected error for 73-byte password")
 		}
@@ -829,7 +833,7 @@ func TestCheckPasswordLength(t *testing.T) {
 	t.Run("multi-byte password over bcrypt limit", func(t *testing.T) {
 		setSetting(t, store, SettingMinPasswordLength, "8")
 		// 40 runes, 80 bytes: under any sane rune limit, over the bcrypt one.
-		if msg := h.checkPasswordLength(t.Context(), strings.Repeat("ä", 40)); msg == "" {
+		if msg := check(strings.Repeat("ä", 40)); msg == "" {
 			t.Error("expected error for password exceeding 72 bytes in UTF-8")
 		}
 	})

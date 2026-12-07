@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"strings"
 	"time"
-	"uuid"
 
 	"golang.org/x/crypto/bcrypt"
 )
@@ -161,53 +160,26 @@ func (a *API) handleAPICreateUser(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	if req.Username == "" || req.Password == "" {
-		writeJSONError(w, http.StatusBadRequest, "username and password are required")
-		return
-	}
-	if !isValidUsername(req.Username) {
-		writeJSONError(w, http.StatusBadRequest, "invalid username")
-		return
-	}
-	if msg := a.checkPasswordLength(r.Context(), req.Password); msg != "" {
-		writeJSONError(w, http.StatusBadRequest, msg)
-		return
-	}
 	if acct.Role != RoleAdmin && !settingEnabled(r.Context(), a.store, SettingAllowUserCreation) {
 		writeJSONError(w, http.StatusForbidden, "user creation is disabled")
 		return
 	}
-	if userLimitReached(r.Context(), a.store, acct.ID) {
-		writeJSONError(w, http.StatusForbidden, "user limit reached for this account")
-		return
-	}
-	if _, err := a.store.GetUser(r.Context(), req.Username); err == nil {
-		writeJSONError(w, http.StatusConflict, "username already exists")
-		return
-	}
-	pwhash, err := hashPassword(req.Password)
-	if err != nil {
-		a.logger.Error("failed to hash password", "err", err, "username", req.Username)
-		writeJSONError(w, http.StatusInternalServerError, "failed to create user")
-		return
-	}
-	if err := a.store.CreateUser(r.Context(), req.Username, pwhash, acct.ID); err != nil {
-		a.logger.Error("failed to create user", "err", err, "username", req.Username)
-		writeJSONError(w, http.StatusInternalServerError, "failed to create user")
+	if err := createUser(r.Context(), a.store, acct.ID, req.Username, req.Password); err != nil {
+		a.writeCreateError(w, err, "user", req.Username)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]string{"username": req.Username})
 }
 
-func (a *API) checkPasswordLength(ctx context.Context, password string) string {
-	minLen := minPasswordLength(ctx, a.store)
-	if int64(len(password)) < minLen {
-		return fmt.Sprintf("password must be at least %d characters", minLen)
+// writeCreateError answers a failed createUser or createAccount.
+func (a *API) writeCreateError(w http.ResponseWriter, err error, what, username string) {
+	status, ok := createErrorStatus(err)
+	if !ok {
+		a.logger.Error("failed to create "+what, "err", err, "username", username)
+		writeJSONError(w, status, "failed to create "+what)
+		return
 	}
-	if len(password) > maxPasswordBytes {
-		return fmt.Sprintf("password must be at most %d bytes long", maxPasswordBytes)
-	}
-	return ""
+	writeJSONError(w, status, err.Error())
 }
 
 func (a *API) handleAPIDeleteUser(w http.ResponseWriter, r *http.Request) {
@@ -368,39 +340,12 @@ func (a *API) handleAPICreateAccount(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	if req.Username == "" || req.Password == "" {
-		writeJSONError(w, http.StatusBadRequest, "username and password are required")
-		return
-	}
-	if !isValidUsername(req.Username) {
-		writeJSONError(w, http.StatusBadRequest, "invalid username")
-		return
-	}
-	if msg := a.checkPasswordLength(r.Context(), req.Password); msg != "" {
-		writeJSONError(w, http.StatusBadRequest, msg)
-		return
-	}
-	if req.Role != RoleAdmin {
-		req.Role = RoleStandard
-	}
-
-	if _, err := a.store.GetAccount(r.Context(), req.Username); err == nil {
-		writeJSONError(w, http.StatusConflict, "account already exists")
-		return
-	}
-	pwhash, err := hashPassword(req.Password)
+	id, role, err := createAccount(r.Context(), a.store, req.Username, req.Password, req.Role)
 	if err != nil {
-		a.logger.Error("failed to hash password", "err", err, "username", req.Username)
-		writeJSONError(w, http.StatusInternalServerError, "failed to create account")
+		a.writeCreateError(w, err, "account", req.Username)
 		return
 	}
-	id := uuid.New().String()
-	if err := a.store.CreateAccount(r.Context(), id, req.Username, pwhash, req.Role, time.Now()); err != nil {
-		a.logger.Error("failed to create account", "err", err, "username", req.Username)
-		writeJSONError(w, http.StatusInternalServerError, "failed to create account")
-		return
-	}
-	writeJSON(w, http.StatusCreated, map[string]string{"id": id, "username": req.Username, "role": req.Role})
+	writeJSON(w, http.StatusCreated, map[string]string{"id": id, "username": req.Username, "role": role})
 }
 
 func (a *API) handleAPIDeleteAccount(w http.ResponseWriter, r *http.Request) {
