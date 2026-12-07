@@ -29,7 +29,7 @@ API keys are created in the web UI under **Account > API Keys**. The key is show
 | `standard` | Manage your own account's sync logins, devices, and subscriptions |
 | `admin` | Everything above, plus manage all accounts on the instance |
 
-Admin keys can only be created by admin accounts. Standard keys are scoped to the account that created them.
+Admin keys can only be created by admin accounts, and only work on admin endpoints while the account is still an admin. Standard keys are scoped to the account that created them.
 
 ### Limits
 

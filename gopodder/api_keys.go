@@ -77,7 +77,8 @@ func (a *API) withAPIKey(requiredRole string, next http.HandlerFunc) http.Handle
 			writeJSONError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
-		if requiredRole == RoleAdmin && key.Role != RoleAdmin {
+		// The account's current role counts too, so a demoted admin's key loses admin access.
+		if requiredRole == RoleAdmin && (key.Role != RoleAdmin || acct.Role != RoleAdmin) {
 			writeJSONError(w, http.StatusForbidden, "forbidden")
 			return
 		}

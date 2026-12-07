@@ -90,6 +90,29 @@ func TestAPIv1_StandardKeyForbiddenOnAdminEndpoints(t *testing.T) {
 	}
 }
 
+func TestAPIv1_AdminKeyOfDemotedAccountForbiddenOnAdminEndpoints(t *testing.T) {
+	store := newFixtureStore(t)
+	api := newTestAPI(store)
+	handler := api.Handler()
+
+	token := "gp_aabbccdd11223344aabbccdd11223344"
+	seedAPIKey(t, store, "admin-id", RoleAdmin, token)
+	must(t, store.UpdateAccountRole(t.Context(), "admin-id", RoleStandard))
+
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, bearerRequest("GET", "/api/v1/accounts", token, ""))
+	if w.Code != http.StatusForbidden {
+		t.Errorf("GET /api/v1/accounts: expected 403, got %d", w.Code)
+	}
+
+	// The key keeps working for the account's own resources.
+	w = httptest.NewRecorder()
+	handler.ServeHTTP(w, bearerRequest("GET", "/api/v1/users", token, ""))
+	if w.Code != http.StatusOK {
+		t.Errorf("GET /api/v1/users: expected 200, got %d", w.Code)
+	}
+}
+
 func TestAPIv1_ListUsers(t *testing.T) {
 	store := newFixtureStore(t)
 	api := newTestAPI(store)
