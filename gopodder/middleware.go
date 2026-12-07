@@ -40,7 +40,13 @@ func (a *API) withRequestLogging(next http.Handler) http.Handler {
 		a.logger.Debug("request", "method", r.Method, "path", r.URL.Path, "remote", r.RemoteAddr)
 		next.ServeHTTP(rw, r)
 
-		path := metricsPath(r.URL.Path)
+		// Only paths of registered routes become label values. The mux sets
+		// r.Pattern when one matched. Everything else, like scanner probes,
+		// shares one label so it cannot create time series without limit.
+		path := "other"
+		if r.Pattern != "" {
+			path = metricsPath(r.URL.Path)
+		}
 		a.metrics.IncHTTPRequest(r.Method, path, rw.status)
 		a.metrics.ObserveHTTPDuration(r.Method, path, time.Since(start))
 	})
