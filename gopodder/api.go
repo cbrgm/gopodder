@@ -227,11 +227,14 @@ func parseQueryInt64(r *http.Request, key string, def int64) int64 {
 	return i
 }
 
+// stripExtension removes the format extension of a request path element. Only
+// one: "bob.txt.json" is the user "bob.txt" asking for JSON.
 func stripExtension(s string) string {
-	s = strings.TrimSuffix(s, ".json")
-	s = strings.TrimSuffix(s, ".opml")
-	s = strings.TrimSuffix(s, ".jsonp")
-	s = strings.TrimSuffix(s, ".txt")
+	for _, ext := range []string{".json", ".opml", ".jsonp", ".txt"} {
+		if rest, ok := strings.CutSuffix(s, ext); ok {
+			return rest
+		}
+	}
 	return s
 }
 

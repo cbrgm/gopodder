@@ -21,6 +21,11 @@ func TestStripJSON(t *testing.T) {
 		{"", ""},
 		{"multiple.dots.json", "multiple.dots"},
 		{".json", ""},
+		{"bob.txt", "bob"},
+		{"bob.opml", "bob"},
+		{"bob.txt.json", "bob.txt"},
+		{"bob.opml.json", "bob.opml"},
+		{"bob.json.json", "bob.json"},
 	}
 
 	for _, tt := range tests {

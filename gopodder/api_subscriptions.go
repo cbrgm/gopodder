@@ -39,12 +39,23 @@ func (a *API) handleGetAllSubscriptions(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	if strings.HasSuffix(r.URL.Path, ".opml") {
-		writeOPML(w, fmt.Sprintf("%s subscriptions", username), subs)
-		return
-	}
+	writeSubscriptions(w, r, username, subs)
+}
 
-	writeJSON(w, http.StatusOK, subs)
+// writeSubscriptions answers in the format the request path asks for: OPML,
+// plain text with one URL per line, or JSON.
+func writeSubscriptions(w http.ResponseWriter, r *http.Request, username string, subs []string) {
+	switch {
+	case strings.HasSuffix(r.URL.Path, ".opml"):
+		writeOPML(w, fmt.Sprintf("%s subscriptions", username), subs)
+	case strings.HasSuffix(r.URL.Path, ".txt"):
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		for _, u := range subs {
+			_, _ = fmt.Fprintln(w, u)
+		}
+	default:
+		writeJSON(w, http.StatusOK, subs)
+	}
 }
 
 func (a *API) handleGetSubscriptions(w http.ResponseWriter, r *http.Request) {
@@ -66,11 +77,7 @@ func (a *API) handleGetSubscriptions(w http.ResponseWriter, r *http.Request) {
 
 	a.logger.Debug("device pulled subscriptions", "username", username, "device", deviceID, "count", len(subs))
 	_ = a.store.UpdateDeviceLastActivity(r.Context(), username, deviceID, time.Now())
-	if strings.HasSuffix(r.URL.Path, ".opml") {
-		writeOPML(w, fmt.Sprintf("%s subscriptions", username), subs)
-		return
-	}
-	writeJSON(w, http.StatusOK, subs)
+	writeSubscriptions(w, r, username, subs)
 }
 
 func (a *API) handleUploadSubscriptions(w http.ResponseWriter, r *http.Request) {
