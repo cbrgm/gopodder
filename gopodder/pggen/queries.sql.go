@@ -184,6 +184,21 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) error {
 	return err
 }
 
+const createUserSession = `-- name: CreateUserSession :exec
+INSERT INTO user_sessions (id, username, created) VALUES ($1, $2, $3)
+`
+
+type CreateUserSessionParams struct {
+	ID       string
+	Username string
+	Created  int64
+}
+
+func (q *Queries) CreateUserSession(ctx context.Context, arg CreateUserSessionParams) error {
+	_, err := q.db.ExecContext(ctx, createUserSession, arg.ID, arg.Username, arg.Created)
+	return err
+}
+
 const deleteAPIKey = `-- name: DeleteAPIKey :exec
 DELETE FROM api_keys WHERE id = $1 AND account_id = $2
 `
@@ -287,6 +302,33 @@ DELETE FROM users WHERE username = $1
 
 func (q *Queries) DeleteUser(ctx context.Context, username string) error {
 	_, err := q.db.ExecContext(ctx, deleteUser, username)
+	return err
+}
+
+const deleteUserSession = `-- name: DeleteUserSession :exec
+DELETE FROM user_sessions WHERE id = $1
+`
+
+func (q *Queries) DeleteUserSession(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, deleteUserSession, id)
+	return err
+}
+
+const deleteUserSessionsByUser = `-- name: DeleteUserSessionsByUser :exec
+DELETE FROM user_sessions WHERE username = $1
+`
+
+func (q *Queries) DeleteUserSessionsByUser(ctx context.Context, username string) error {
+	_, err := q.db.ExecContext(ctx, deleteUserSessionsByUser, username)
+	return err
+}
+
+const deleteUserSessionsOlderThan = `-- name: DeleteUserSessionsOlderThan :exec
+DELETE FROM user_sessions WHERE created < $1
+`
+
+func (q *Queries) DeleteUserSessionsOlderThan(ctx context.Context, created int64) error {
+	_, err := q.db.ExecContext(ctx, deleteUserSessionsOlderThan, created)
 	return err
 }
 
@@ -748,13 +790,12 @@ func (q *Queries) GetSubscriptionsSince(ctx context.Context, arg GetSubscription
 }
 
 const getUser = `-- name: GetUser :one
-SELECT username, pwhash, session_id, account_id, last_activity, share_token FROM users WHERE username = $1
+SELECT username, pwhash, account_id, last_activity, share_token FROM users WHERE username = $1
 `
 
 type GetUserRow struct {
 	Username     string
 	Pwhash       string
-	SessionID    sql.NullString
 	AccountID    string
 	LastActivity sql.NullInt64
 	ShareToken   sql.NullString
@@ -767,7 +808,6 @@ func (q *Queries) GetUser(ctx context.Context, username string) (GetUserRow, err
 	err := row.Scan(
 		&i.Username,
 		&i.Pwhash,
-		&i.SessionID,
 		&i.AccountID,
 		&i.LastActivity,
 		&i.ShareToken,
@@ -776,25 +816,26 @@ func (q *Queries) GetUser(ctx context.Context, username string) (GetUserRow, err
 }
 
 const getUserBySession = `-- name: GetUserBySession :one
-SELECT username, pwhash, session_id, session_created, account_id, last_activity FROM users WHERE session_id = $1
+SELECT u.username, u.pwhash, s.created AS session_created, u.account_id, u.last_activity
+FROM user_sessions s
+JOIN users u ON u.username = s.username
+WHERE s.id = $1
 `
 
 type GetUserBySessionRow struct {
 	Username       string
 	Pwhash         string
-	SessionID      sql.NullString
-	SessionCreated sql.NullInt64
+	SessionCreated int64
 	AccountID      string
 	LastActivity   sql.NullInt64
 }
 
-func (q *Queries) GetUserBySession(ctx context.Context, sessionID sql.NullString) (GetUserBySessionRow, error) {
-	row := q.db.QueryRowContext(ctx, getUserBySession, sessionID)
+func (q *Queries) GetUserBySession(ctx context.Context, id string) (GetUserBySessionRow, error) {
+	row := q.db.QueryRowContext(ctx, getUserBySession, id)
 	var i GetUserBySessionRow
 	err := row.Scan(
 		&i.Username,
 		&i.Pwhash,
-		&i.SessionID,
 		&i.SessionCreated,
 		&i.AccountID,
 		&i.LastActivity,
@@ -1153,7 +1194,7 @@ func (q *Queries) UpdateAccountLastLogin(ctx context.Context, arg UpdateAccountL
 }
 
 const updateAccountPassword = `-- name: UpdateAccountPassword :exec
-UPDATE accounts SET pwhash = $1 WHERE id = $2
+UPDATE accounts SET pwhash = $1, session_id = NULL, session_created = NULL WHERE id = $2
 `
 
 type UpdateAccountPasswordParams struct {
@@ -1279,21 +1320,6 @@ type UpdateUserPasswordParams struct {
 
 func (q *Queries) UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error {
 	_, err := q.db.ExecContext(ctx, updateUserPassword, arg.Pwhash, arg.Username)
-	return err
-}
-
-const updateUserSession = `-- name: UpdateUserSession :exec
-UPDATE users SET session_id = $1, session_created = $2 WHERE username = $3
-`
-
-type UpdateUserSessionParams struct {
-	SessionID      sql.NullString
-	SessionCreated sql.NullInt64
-	Username       string
-}
-
-func (q *Queries) UpdateUserSession(ctx context.Context, arg UpdateUserSessionParams) error {
-	_, err := q.db.ExecContext(ctx, updateUserSession, arg.SessionID, arg.SessionCreated, arg.Username)
 	return err
 }
 

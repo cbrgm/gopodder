@@ -220,7 +220,6 @@ func (s *SQLStore) GetUser(ctx context.Context, username string) (*User, error) 
 	return &User{
 		Username:     row.Username,
 		PWHash:       row.Pwhash,
-		SessionID:    nullStringPtr(row.SessionID),
 		AccountID:    row.AccountID,
 		LastActivity: nullInt64ToTime(row.LastActivity),
 		ShareToken:   nullStringPtr(row.ShareToken),
@@ -235,11 +234,26 @@ func (s *SQLStore) CreateUser(ctx context.Context, username, pwhash, accountID s
 	})
 }
 
+// UpdateUserPassword also ends every session of the user, so a stolen
+// session does not survive the password change.
 func (s *SQLStore) UpdateUserPassword(ctx context.Context, username, pwhash string) error {
-	return s.queries.UpdateUserPassword(ctx, pggen.UpdateUserPasswordParams{
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	q := s.queries.WithTx(tx)
+	if err := q.UpdateUserPassword(ctx, pggen.UpdateUserPasswordParams{
 		Pwhash:   pwhash,
 		Username: username,
-	})
+	}); err != nil {
+		return err
+	}
+	if err := q.DeleteUserSessionsByUser(ctx, username); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *SQLStore) UpdateUserLastActivity(ctx context.Context, username string, t time.Time) error {
@@ -249,28 +263,31 @@ func (s *SQLStore) UpdateUserLastActivity(ctx context.Context, username string, 
 	})
 }
 
-func (s *SQLStore) UpdateUserSession(ctx context.Context, username string, sessionID *string, now time.Time) error {
-	var sessionCreated sql.NullInt64
-	if sessionID != nil {
-		sessionCreated = sql.NullInt64{Int64: now.Unix(), Valid: true}
-	}
-	return s.queries.UpdateUserSession(ctx, pggen.UpdateUserSessionParams{
-		SessionID:      ptrToNullString(sessionID),
-		SessionCreated: sessionCreated,
-		Username:       username,
+func (s *SQLStore) CreateUserSession(ctx context.Context, username, sessionID string, now time.Time) error {
+	return s.queries.CreateUserSession(ctx, pggen.CreateUserSessionParams{
+		ID:       sessionID,
+		Username: username,
+		Created:  now.Unix(),
 	})
 }
 
+func (s *SQLStore) DeleteUserSession(ctx context.Context, sessionID string) error {
+	return s.queries.DeleteUserSession(ctx, sessionID)
+}
+
+func (s *SQLStore) DeleteUserSessionsOlderThan(ctx context.Context, cutoff int64) error {
+	return s.queries.DeleteUserSessionsOlderThan(ctx, cutoff)
+}
+
 func (s *SQLStore) GetUserBySession(ctx context.Context, sessionID string) (*User, error) {
-	row, err := s.queries.GetUserBySession(ctx, sql.NullString{String: sessionID, Valid: true})
+	row, err := s.queries.GetUserBySession(ctx, sessionID)
 	if err != nil {
 		return nil, err
 	}
 	return &User{
 		Username:       row.Username,
 		PWHash:         row.Pwhash,
-		SessionID:      nullStringPtr(row.SessionID),
-		SessionCreated: nullInt64ToTime(row.SessionCreated),
+		SessionCreated: new(time.Unix(row.SessionCreated, 0)),
 		AccountID:      row.AccountID,
 		LastActivity:   nullInt64ToTime(row.LastActivity),
 	}, nil

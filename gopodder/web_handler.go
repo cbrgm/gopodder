@@ -212,8 +212,7 @@ func (h *WebHandler) handleLoginSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sessionID := uuid.New().String()
-	if err := h.store.UpdateAccountSession(r.Context(), acct.ID, &sessionID, time.Now()); err != nil {
+	if err := h.startSession(w, r, acct.ID); err != nil {
 		h.logger.Error("failed to create session", "err", err, "username", username)
 		_ = web.LoginPage("Internal error.", showRegister, h.build.Version).Render(r.Context(), w)
 		return
@@ -222,6 +221,17 @@ func (h *WebHandler) handleLoginSubmit(w http.ResponseWriter, r *http.Request) {
 	// Best effort: a lost login timestamp must not fail the login itself.
 	_ = h.store.UpdateAccountLastLogin(r.Context(), acct.ID, time.Now())
 
+	h.logger.Info("account logged in", "username", username)
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+// startSession gives the account a fresh session and sends its cookie. Any
+// earlier session of the account stops working.
+func (h *WebHandler) startSession(w http.ResponseWriter, r *http.Request, accountID string) error {
+	sessionID := uuid.New().String()
+	if err := h.store.UpdateAccountSession(r.Context(), accountID, &sessionID, time.Now()); err != nil {
+		return err
+	}
 	maxAge := cmp.Or(settingInt(r.Context(), h.store, SettingSessionMaxAge), defaultSessionMaxAgeHours)
 	http.SetCookie(w, &http.Cookie{
 		Name:     "web_session",
@@ -232,8 +242,7 @@ func (h *WebHandler) handleLoginSubmit(w http.ResponseWriter, r *http.Request) {
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   int(maxAge) * 3600,
 	})
-	h.logger.Info("account logged in", "username", username)
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	return nil
 }
 
 func (h *WebHandler) handleLogout(w http.ResponseWriter, r *http.Request) {
@@ -313,6 +322,12 @@ func (h *WebHandler) handleSelfChangeAccountPassword(w http.ResponseWriter, r *h
 		return
 	}
 	if h.writeFailed(w, r, h.store.UpdateAccountPassword(r.Context(), acct.ID, pwhash), "UpdateAccountPassword", "/account") {
+		return
+	}
+	// The password change ended the old session. Keep this browser logged in on a new one.
+	if err := h.startSession(w, r, acct.ID); err != nil {
+		h.logger.Error("failed to create session", "err", err, "username", acct.Username)
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, "/account?flash=Password+updated.", http.StatusSeeOther)

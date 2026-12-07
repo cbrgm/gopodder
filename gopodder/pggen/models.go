@@ -74,3 +74,9 @@ type User struct {
 	LastActivity   sql.NullInt64
 	ShareToken     sql.NullString
 }
+
+type UserSession struct {
+	ID       string
+	Username string
+	Created  int64
+}
