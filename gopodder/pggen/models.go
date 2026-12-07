@@ -66,13 +66,11 @@ type Subscription struct {
 }
 
 type User struct {
-	Username       string
-	Pwhash         string
-	SessionID      sql.NullString
-	SessionCreated sql.NullInt64
-	AccountID      string
-	LastActivity   sql.NullInt64
-	ShareToken     sql.NullString
+	Username     string
+	Pwhash       string
+	AccountID    string
+	LastActivity sql.NullInt64
+	ShareToken   sql.NullString
 }
 
 type UserSession struct {

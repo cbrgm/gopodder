@@ -2,7 +2,9 @@ version: "2"
 sql:
   - engine: "postgresql"
     queries: "gopodder/pggen/queries.sql"
-    schema: "gopodder/pggen/schema.sql"
+    schema:
+      - "gopodder/pggen/schema.sql"
+      - "gopodder/pggen/migrations"
     gen:
       go:
         package: "pggen"
