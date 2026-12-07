@@ -341,7 +341,9 @@ func (h *WebHandler) handleSelfDeleteAccount(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	deleteAccountCascade(r.Context(), h.store, acct.ID)
+	if h.writeFailed(w, r, h.store.DeleteAccount(r.Context(), acct.ID), "DeleteAccount", "/account") {
+		return
+	}
 	h.logger.Info("account self-deleted", "username", acct.Username)
 	http.SetCookie(w, &http.Cookie{
 		Name:   "web_session",
@@ -507,7 +509,9 @@ func (h *WebHandler) handleSelfDeleteUser(w http.ResponseWriter, r *http.Request
 		return
 	}
 	acct := webAccountFromContext(r.Context())
-	deleteUserCascade(r.Context(), h.store, username)
+	if h.writeFailed(w, r, h.store.DeleteUser(r.Context(), username), "DeleteUser", "/users/"+username) {
+		return
+	}
 	h.logger.Info("gpodder user deleted", "username", username, "account", acct.Username)
 	http.Redirect(w, r, "/users?flash=User+deleted.", http.StatusSeeOther)
 }
@@ -646,22 +650,6 @@ func (h *WebHandler) disableSharing(w http.ResponseWriter, r *http.Request, user
 		return
 	}
 	http.Redirect(w, r, page+"?flash=Sharing+disabled.", http.StatusSeeOther)
-}
-
-func deleteUserCascade(ctx context.Context, store Store, username string) {
-	_ = store.DeleteAllUserEpisodes(ctx, username)
-	_ = store.DeleteAllUserSubscriptions(ctx, username)
-	_ = store.DeleteAllUserDevices(ctx, username)
-	_ = store.DeleteUser(ctx, username)
-}
-
-func deleteAccountCascade(ctx context.Context, store Store, accountID string) {
-	users, _ := store.ListUsersByAccount(ctx, accountID)
-	for _, u := range users {
-		deleteUserCascade(ctx, store, u.Username)
-	}
-	_ = store.DeleteAPIKeysByAccount(ctx, accountID)
-	_ = store.DeleteAccount(ctx, accountID)
 }
 
 func (h *WebHandler) buildUsersData(ctx context.Context, accountID string) []web.UserData {
@@ -910,7 +898,9 @@ func (h *WebHandler) handleDeleteAccount(w http.ResponseWriter, r *http.Request)
 	}
 
 	acct, _ := h.store.GetAccountByID(r.Context(), id)
-	deleteAccountCascade(r.Context(), h.store, id)
+	if h.writeFailed(w, r, h.store.DeleteAccount(r.Context(), id), "DeleteAccount", "/admin/accounts/"+id) {
+		return
+	}
 	username := ""
 	if acct != nil {
 		username = acct.Username
@@ -984,7 +974,9 @@ func (h *WebHandler) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 func (h *WebHandler) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 	accountID := r.PathValue("id")
 	username := r.PathValue("username")
-	deleteUserCascade(r.Context(), h.store, username)
+	if h.writeFailed(w, r, h.store.DeleteUser(r.Context(), username), "DeleteUser", "/admin/accounts/"+accountID+"/users/"+username) {
+		return
+	}
 	h.logger.Info("gpodder user deleted by admin", "username", username, "account_id", accountID)
 	http.Redirect(w, r, "/admin/accounts/"+accountID, http.StatusSeeOther)
 }

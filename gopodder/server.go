@@ -146,7 +146,10 @@ func cleanupInactiveAccounts(logger *slog.Logger, store Store) {
 		return
 	}
 	for _, acct := range accounts {
-		deleteAccountCascade(context.Background(), store, acct.ID)
+		if err := store.DeleteAccount(context.Background(), acct.ID); err != nil {
+			logger.Error("failed to delete inactive account", "err", err, "username", acct.Username)
+			continue
+		}
 		logger.Info("deleted inactive account", "username", acct.Username, "inactive_days", days)
 	}
 }

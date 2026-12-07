@@ -215,7 +215,11 @@ func (a *API) handleAPIDeleteUser(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	deleteUserCascade(r.Context(), a.store, username)
+	if err := a.store.DeleteUser(r.Context(), username); err != nil {
+		a.logger.Error("failed to delete user", "err", err, "username", username)
+		writeJSONError(w, http.StatusInternalServerError, "failed to delete user")
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -413,7 +417,11 @@ func (a *API) handleAPIDeleteAccount(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "cannot delete admin accounts via API")
 		return
 	}
-	deleteAccountCascade(r.Context(), a.store, id)
+	if err := a.store.DeleteAccount(r.Context(), id); err != nil {
+		a.logger.Error("failed to delete account", "err", err, "account_id", id)
+		writeJSONError(w, http.StatusInternalServerError, "failed to delete account")
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

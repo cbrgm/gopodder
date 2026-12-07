@@ -2186,16 +2186,6 @@ func TestSQLiteStore_APIKeys(t *testing.T) {
 		}
 	})
 
-	t.Run("delete all by account", func(t *testing.T) {
-		if err := store.DeleteAPIKeysByAccount(ctx, testAccountID); err != nil {
-			t.Fatalf("DeleteAPIKeysByAccount: %v", err)
-		}
-		keys, _ := store.ListAPIKeysByAccount(ctx, testAccountID)
-		if len(keys) != 0 {
-			t.Errorf("expected 0 keys after bulk delete, got %d", len(keys))
-		}
-	})
-
 	t.Run("list empty account", func(t *testing.T) {
 		keys, err := store.ListAPIKeysByAccount(ctx, "nonexistent-account")
 		if err != nil {
@@ -2423,39 +2413,69 @@ func TestSQLiteStore_CascadeDeletes(t *testing.T) {
 	store := newTestStore(t)
 	ctx := t.Context()
 
-	_ = store.CreateUser(ctx, "alice", "hash", testAccountID)
-	_ = store.UpsertDevice(ctx, "alice", "phone", DeviceUpdate{})
-	_ = store.UpdateSubscriptions(ctx, "alice", []string{"http://a.com"}, nil, time.Now().Unix())
-	_ = store.UpdateEpisodes(ctx, "alice", []Episode{{Podcast: "http://a.com", Episode: "http://a.com/1", Action: "play"}}, time.Now().Unix())
-
-	t.Run("delete all user devices", func(t *testing.T) {
-		_ = store.UpsertDevice(ctx, "alice", "tablet", DeviceUpdate{})
-		if err := store.DeleteAllUserDevices(ctx, "alice"); err != nil {
-			t.Fatalf("DeleteAllUserDevices: %v", err)
+	seed := func(t *testing.T, username, accountID string) {
+		t.Helper()
+		must(t, store.CreateUser(ctx, username, "hash", accountID))
+		must(t, store.UpsertDevice(ctx, username, "phone", DeviceUpdate{}))
+		must(t, store.UpdateSubscriptions(ctx, username, []string{"http://a.com"}, nil, time.Now().Unix()))
+		must(t, store.UpdateEpisodes(ctx, username, []Episode{{Podcast: "http://a.com", Episode: "http://a.com/1", Action: "play"}}, time.Now().Unix()))
+		must(t, store.CreateUserSession(ctx, username, "session-"+username, time.Now()))
+	}
+	// leftovers lists what a user with this name would find: a new user must start empty.
+	leftovers := func(t *testing.T, username string) []string {
+		t.Helper()
+		var found []string
+		if devices, _ := store.ListDevices(ctx, username); len(devices) != 0 {
+			found = append(found, "devices")
 		}
-		devices, _ := store.ListDevices(ctx, "alice")
-		if len(devices) != 0 {
-			t.Errorf("expected 0 devices, got %d", len(devices))
+		if subs, _ := store.GetSubscriptionChanges(ctx, username, 0); len(subs.Add)+len(subs.Remove) != 0 {
+			found = append(found, "subscriptions")
+		}
+		if eps, _ := store.GetEpisodes(ctx, EpisodeQuery{Username: username}); len(eps) != 0 {
+			found = append(found, "episodes")
+		}
+		if _, err := store.GetUserBySession(ctx, "session-"+username); err == nil {
+			found = append(found, "session")
+		}
+		return found
+	}
+
+	t.Run("delete user removes all its data", func(t *testing.T) {
+		seed(t, "alice", testAccountID)
+		seed(t, "bob", testAccountID)
+		must(t, store.DeleteUser(ctx, "alice"))
+
+		if _, err := store.GetUser(ctx, "alice"); err == nil {
+			t.Error("user still exists")
+		}
+		if found := leftovers(t, "alice"); len(found) != 0 {
+			t.Errorf("deleted user left data behind: %v", found)
+		}
+		if found := leftovers(t, "bob"); len(found) != 4 {
+			t.Errorf("another user lost data, still has only: %v", found)
 		}
 	})
 
-	t.Run("delete all user subscriptions", func(t *testing.T) {
-		if err := store.DeleteAllUserSubscriptions(ctx, "alice"); err != nil {
-			t.Fatalf("DeleteAllUserSubscriptions: %v", err)
-		}
-		subs, _ := store.GetSubscriptions(ctx, "alice")
-		if len(subs) != 0 {
-			t.Errorf("expected 0 subs, got %d", len(subs))
-		}
-	})
+	t.Run("delete account removes its users, their data and its api keys", func(t *testing.T) {
+		must(t, store.CreateAccount(ctx, "acct2", "second", "hash", RoleStandard, time.Now()))
+		seed(t, "carol", "acct2")
+		must(t, store.CreateAPIKey(ctx, APIKey{ID: "k1", AccountID: "acct2", Name: "n", Prefix: "gp_aaaaaaaa", Hash: "h", Role: RoleStandard, CreatedAt: time.Now()}))
+		must(t, store.DeleteAccount(ctx, "acct2"))
 
-	t.Run("delete all user episodes", func(t *testing.T) {
-		if err := store.DeleteAllUserEpisodes(ctx, "alice"); err != nil {
-			t.Fatalf("DeleteAllUserEpisodes: %v", err)
+		if _, err := store.GetAccountByID(ctx, "acct2"); err == nil {
+			t.Error("account still exists")
 		}
-		eps, _ := store.GetEpisodes(ctx, EpisodeQuery{Username: "alice", Since: 0})
-		if len(eps) != 0 {
-			t.Errorf("expected 0 episodes, got %d", len(eps))
+		if _, err := store.GetUser(ctx, "carol"); err == nil {
+			t.Error("user of the deleted account still exists")
+		}
+		if found := leftovers(t, "carol"); len(found) != 0 {
+			t.Errorf("deleted account left user data behind: %v", found)
+		}
+		if keys, _ := store.GetAPIKeysByPrefix(ctx, "gp_aaaaaaaa"); len(keys) != 0 {
+			t.Error("api key of the deleted account still exists")
+		}
+		if found := leftovers(t, "bob"); len(found) != 4 {
+			t.Errorf("user of another account lost data, still has only: %v", found)
 		}
 	})
 }
