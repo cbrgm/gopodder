@@ -927,7 +927,8 @@ func (h *WebHandler) handleRegisterSubmit(w http.ResponseWriter, r *http.Request
 func (h *WebHandler) handleSettingsPage(w http.ResponseWriter, r *http.Request) {
 	acct := webAccountFromContext(r.Context())
 	sessionMaxAge := cmp.Or(settingInt(r.Context(), h.store, SettingSessionMaxAge), defaultSessionMaxAgeHours)
-	episodeRetention := cmp.Or(settingInt(r.Context(), h.store, SettingEpisodeRetention), defaultEpisodeRetentionDays)
+	// Not cmp.Or: a stored 0 means "never purge" and must not show up as the default.
+	episodeRetention := int64(getClampedSetting(h.store, SettingEpisodeRetention, defaultEpisodeRetentionDays, minEpisodeRetentionDays, maxEpisodeRetentionDays))
 	data := web.SettingsPageData{
 		Account:             acct.Username,
 		Flash:               r.URL.Query().Get("flash"),
@@ -938,7 +939,7 @@ func (h *WebHandler) handleSettingsPage(w http.ResponseWriter, r *http.Request) 
 		AllowAPIKeys:        settingEnabled(r.Context(), h.store, SettingAllowAPIKeys),
 		MaxUsersPerAccount:  settingInt(r.Context(), h.store, SettingMaxUsersPerAccount),
 		MaxAPIKeys:          cmp.Or(settingInt(r.Context(), h.store, SettingMaxAPIKeys), defaultMaxAPIKeys),
-		MinPasswordLength:   settingInt(r.Context(), h.store, SettingMinPasswordLength),
+		MinPasswordLength:   minPasswordLength(r.Context(), h.store),
 		SessionMaxAge:       sessionMaxAge,
 		EpisodeRetention:    episodeRetention,
 		InactiveAccountDays: settingInt(r.Context(), h.store, SettingInactiveAccountDays),

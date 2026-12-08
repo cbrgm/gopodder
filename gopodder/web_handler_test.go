@@ -6,6 +6,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -740,6 +741,66 @@ func TestHandleSelfCreateUser_LimitReached(t *testing.T) {
 	if _, err := store.GetUser(t.Context(), "newuser"); err == nil {
 		t.Error("user should not have been created when limit is reached")
 	}
+}
+
+// The settings page must show what is in effect. A field pre-filled with
+// another value is written back by the next Save, also by one that only
+// meant to change something else.
+func TestHandleSettingsPage_ShowsEffectiveValues(t *testing.T) {
+	store := newFixtureStore(t)
+	sid := "admin-session"
+	addAccount(t, store, Account{ID: "admin-id", Username: "admin", PWHash: testHash("admin"), Role: RoleAdmin, SessionID: &sid})
+	handler := newTestAPI(store).Handler()
+
+	page := func(t *testing.T) func(name string) string {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodGet, "/admin/settings", nil)
+		r.AddCookie(&http.Cookie{Name: "web_session", Value: sid})
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		return func(name string) string {
+			m := regexp.MustCompile(`name="` + name + `" value="([^"]*)"`).FindStringSubmatch(w.Body.String())
+			if m == nil {
+				t.Fatalf("settings page has no field %q", name)
+			}
+			return m[1]
+		}
+	}
+
+	t.Run("defaults when nothing is stored", func(t *testing.T) {
+		field := page(t)
+		if got := field("episode_retention_days"); got != "90" {
+			t.Errorf("episode retention = %q, want the default 90", got)
+		}
+		if got := field("min_password_length"); got != "8" {
+			t.Errorf("min password length = %q, want the enforced default 8", got)
+		}
+	})
+
+	t.Run("disabled episode retention stays disabled over a save", func(t *testing.T) {
+		setSetting(t, store, SettingEpisodeRetention, "0")
+		field := page(t)
+		if got := field("episode_retention_days"); got != "0" {
+			t.Errorf("episode retention = %q, want 0 (disabled)", got)
+		}
+
+		// Save the form the way the page filled it.
+		var form []string
+		for _, name := range []string{"session_max_age_hours", "episode_retention_days", "inactive_account_days", "max_users_per_account", "max_api_keys_per_account", "min_password_length"} {
+			form = append(form, name+"="+field(name))
+		}
+		r := httptest.NewRequest(http.MethodPost, "/admin/settings", strings.NewReader(withCSRF(sid, strings.Join(form, "&"))))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.AddCookie(&http.Cookie{Name: "web_session", Value: sid})
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		if loc := w.Header().Get("Location"); !strings.Contains(loc, "flash=") {
+			t.Fatalf("save failed, redirect = %q", loc)
+		}
+		if got := settingOf(t, store, SettingEpisodeRetention); got != "0" {
+			t.Errorf("episode_retention_days after an unchanged save = %q, want 0: the purge was switched back on", got)
+		}
+	})
 }
 
 func TestHandleSettingsSave_MaxUsers(t *testing.T) {
