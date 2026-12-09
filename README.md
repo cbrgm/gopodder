@@ -56,6 +56,30 @@ All flags can also be set via environment variables. The env var takes precedenc
 | `--db-postgres-password` | `GOPODDER_DB_POSTGRES_PASSWORD` | | PostgreSQL password (injected into connection string) |
 | `--log-level` | `GOPODDER_LOG_LEVEL` | `info` | Log level (`debug`, `info`, `warn`, `error`) |
 
+### Settings from the environment
+
+Everything on the admin settings page can also be set with a `GOPODDER_SETTING_<NAME>` environment variable, handy for container setups where you dont want to click through the web UI
+
+```sh
+GOPODDER_SETTING_EPISODE_RETENTION_DAYS=0
+GOPODDER_SETTING_SELF_REGISTRATION=false
+```
+
+| Env var | Value |
+|---|---|
+| `GOPODDER_SETTING_SELF_REGISTRATION` | `true` or `false` |
+| `GOPODDER_SETTING_ALLOW_USER_CREATION` | `true` or `false` |
+| `GOPODDER_SETTING_ALLOW_SHARING` | `true` or `false` |
+| `GOPODDER_SETTING_ALLOW_API_KEYS` | `true` or `false` |
+| `GOPODDER_SETTING_MAX_USERS_PER_ACCOUNT` | number, `0` = unlimited |
+| `GOPODDER_SETTING_MAX_API_KEYS_PER_ACCOUNT` | number, at least `1` |
+| `GOPODDER_SETTING_MIN_PASSWORD_LENGTH` | number |
+| `GOPODDER_SETTING_SESSION_MAX_AGE_HOURS` | number, at least `1` |
+| `GOPODDER_SETTING_EPISODE_RETENTION_DAYS` | `0` = keep forever, or `7` to `3650` |
+| `GOPODDER_SETTING_INACTIVE_ACCOUNT_DAYS` | `0` = never delete, or `30` to `3650` |
+
+The variables are written to the database on every start. So a value changed in the web UI only lasts until the next restart as long as its variable is set. An unknown name or a bad value stops the server from starting
+
 ### Database backends
 
 goPodder supports two database backends. Pick whichever fits your setup
