@@ -353,6 +353,28 @@ func TestSetupGuard(t *testing.T) {
 		}
 	})
 
+	t.Run("passes through for healthz path", func(t *testing.T) {
+		store := newFixtureStore(t)
+		must(t, store.DeleteAccount(t.Context(), "admin-id"))
+		api := NewAPI(nil, store, noopMetrics{}, BuildInfo{}, "localhost:8080", "sqlite")
+		h := NewWebHandler(api)
+
+		called := false
+		inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			called = true
+			w.WriteHeader(http.StatusOK)
+		})
+
+		handler := h.SetupGuard(inner)
+		r := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+
+		if !called {
+			t.Error("inner handler should be called for /healthz")
+		}
+	})
+
 	t.Run("passes through when accounts exist", func(t *testing.T) {
 		store := newFixtureStore(t)
 		api := newTestAPI(store)
@@ -1688,20 +1710,40 @@ func extractCSRF(body string) string {
 }
 
 func TestHandleHealthz(t *testing.T) {
-	store := newFixtureStore(t)
-	api := newTestAPI(store)
-	handler := api.Handler()
+	t.Run("with existing account", func(t *testing.T) {
+		store := newFixtureStore(t)
+		api := newTestAPI(store)
+		handler := api.Handler()
 
-	r := httptest.NewRequest(http.MethodGet, "/healthz", nil)
-	w := httptest.NewRecorder()
-	handler.ServeHTTP(w, r)
+		r := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
 
-	if w.Code != http.StatusOK {
-		t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
-	}
-	if w.Body.String() != "ok\n" {
-		t.Errorf("body = %q, want %q", w.Body.String(), "ok\n")
-	}
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
+		}
+		if w.Body.String() != "ok\n" {
+			t.Errorf("body = %q, want %q", w.Body.String(), "ok\n")
+		}
+	})
+
+	t.Run("before initial setup", func(t *testing.T) {
+		store := newFixtureStore(t)
+		api := newTestAPI(store)
+		must(t, store.DeleteAccount(t.Context(), "admin-id"))
+		handler := api.Handler()
+
+		r := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
+		}
+		if w.Body.String() != "ok\n" {
+			t.Errorf("body = %q, want %q", w.Body.String(), "ok\n")
+		}
+	})
 }
 
 func TestSessionExpiry(t *testing.T) {
