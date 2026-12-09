@@ -961,16 +961,12 @@ func (h *WebHandler) handleSettingsSave(w http.ResponseWriter, r *http.Request) 
 		h.settingsError(w, r, "Settings must be whole, non-negative numbers.")
 		return
 	}
-	if sessionMaxAge < 1 {
-		h.settingsError(w, r, "Session max age must be at least 1 hour.")
-		return
-	}
-	if episodeRetention != 0 && (episodeRetention < minEpisodeRetentionDays || episodeRetention > maxEpisodeRetentionDays) {
-		h.settingsError(w, r, fmt.Sprintf("Episode retention must be 0 (disabled) or between %d and %d days.", minEpisodeRetentionDays, maxEpisodeRetentionDays))
-		return
-	}
-	if inactiveAccountDays != 0 && (inactiveAccountDays < minInactiveAccountDays || inactiveAccountDays > maxInactiveAccountDays) {
-		h.settingsError(w, r, fmt.Sprintf("Inactive account days must be 0 (disabled) or between %d and %d days.", minInactiveAccountDays, maxInactiveAccountDays))
+	if msg := cmp.Or(
+		checkSettingRange(SettingSessionMaxAge, sessionMaxAge),
+		checkSettingRange(SettingEpisodeRetention, episodeRetention),
+		checkSettingRange(SettingInactiveAccountDays, inactiveAccountDays),
+	); msg != "" {
+		h.settingsError(w, r, msg)
 		return
 	}
 

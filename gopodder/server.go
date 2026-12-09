@@ -32,6 +32,10 @@ func Run(logger *slog.Logger, cfg Config) error {
 	}
 	defer func() { _ = store.Close() }()
 
+	if err := applyEnvSettings(context.Background(), logger, store, os.Environ()); err != nil {
+		return err
+	}
+
 	listenAddr := cmp.Or(cfg.ListenAddr, "0.0.0.0:8080")
 	dbBackend := cmp.Or(cfg.DBBackend, "sqlite")
 
