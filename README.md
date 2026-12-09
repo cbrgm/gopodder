@@ -78,7 +78,7 @@ GOPODDER_SETTING_SELF_REGISTRATION=false
 | `GOPODDER_SETTING_EPISODE_RETENTION_DAYS` | `0` = keep forever, or `7` to `3650` |
 | `GOPODDER_SETTING_INACTIVE_ACCOUNT_DAYS` | `0` = never delete, or `30` to `3650` |
 
-The variables are written to the database on every start. So a value changed in the web UI only lasts until the next restart as long as its variable is set. An unknown name or a bad value stops the server from starting
+The variables are written to the database on every start. So a value changed in the web UI only lasts until the next restart as long as its variable is set. Removing a variable does not reset the setting, the last value stays in the database until you change it. An unknown name or a bad value stops the server from starting
 
 ### Database backends
 
