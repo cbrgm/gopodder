@@ -129,7 +129,7 @@ func (h *WebHandler) RegisterRoutes(mux *http.ServeMux) {
 
 func (h *WebHandler) SetupGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/setup" || hasAPIPrefix(r.URL.Path) || r.URL.Path == "/login" || r.URL.Path == "/register" || strings.HasPrefix(r.URL.Path, "/user/") {
+		if r.URL.Path == "/setup" || r.URL.Path == "/healthz" || hasAPIPrefix(r.URL.Path) || r.URL.Path == "/login" || r.URL.Path == "/register" || strings.HasPrefix(r.URL.Path, "/user/") {
 			next.ServeHTTP(w, r)
 			return
 		}
