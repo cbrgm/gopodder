@@ -1095,6 +1095,35 @@ func TestSQLiteStore_Episodes(t *testing.T) {
 				t.Errorf("got action=%q position=%v, want play/300", ep.Action, ep.Position)
 			}
 		})
+
+		t.Run("uppercase actions follow the same priority rules", func(t *testing.T) {
+			const url = "http://podcast1.com/ep-uppercase-play-delete.mp3"
+			upperPlay := play(url, 1200)
+			upperPlay.Action = "PLAY"
+			upload(t, upperPlay, 920)
+			upload(t, Episode{Podcast: feed, Episode: url, Action: "DELETE"}, 930)
+			upload(t, Episode{Podcast: feed, Episode: url, Action: "download"}, 940)
+
+			ep := get(t, url)
+			if ep.Action != "play" {
+				t.Errorf("action = %q, want play to survive DELETE/download", ep.Action)
+			}
+			if ep.Position == nil || *ep.Position != 1200 {
+				t.Errorf("position = %v, want 1200", ep.Position)
+			}
+
+			// Re-uploading the same action in lowercase does not bump modified.
+			upload(t, play(url, 1200), 950)
+			later, err := store.GetEpisodes(ctx, EpisodeQuery{Username: "alice", Since: 945})
+			if err != nil {
+				t.Fatalf("GetEpisodes: %v", err)
+			}
+			for _, got := range later {
+				if got.Episode == url {
+					t.Errorf("case-only re-upload unexpectedly bumped modified: %+v", got)
+				}
+			}
+		})
 	})
 
 	t.Run("older action does not overwrite newer one", func(t *testing.T) {
