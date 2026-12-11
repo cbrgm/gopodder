@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/cbrgm/gopodder/gopodder/pggen"
@@ -671,6 +672,7 @@ func (s *SQLStore) upsertEpisodeBatch(ctx context.Context, username string, epis
 	q := s.queries.WithTx(tx)
 
 	for _, ep := range episodes {
+		ep.Action = strings.ToLower(ep.Action)
 		if err := q.UpsertEpisode(ctx, pggen.UpsertEpisodeParams{
 			Username:    username,
 			Device:      ptrToNullString(ep.Device),
