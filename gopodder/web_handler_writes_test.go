@@ -237,6 +237,16 @@ func TestSettingsRejectsNonNumericInput(t *testing.T) {
 	}
 }
 
+func TestSettingsRejectsMinPasswordLengthAboveMax(t *testing.T) {
+	body := "session_max_age_hours=24&episode_retention_days=0&inactive_account_days=0&max_users_per_account=5&max_api_keys_per_account=5&min_password_length=73"
+	w := postForm(t, webTestEnv(t, ""), "/admin/settings", body)
+
+	loc := w.Header().Get("Location")
+	if !strings.Contains(loc, "error=") {
+		t.Errorf("min_password_length=73 accepted: %q", loc)
+	}
+}
+
 // The API must not answer 204 for a delete the store refused.
 func TestAPIv1_FailedDeleteIsReported(t *testing.T) {
 	cases := []struct {

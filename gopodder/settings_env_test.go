@@ -18,14 +18,16 @@ func TestApplyEnvSettings(t *testing.T) {
 			"GOPODDER_SETTING_EPISODE_RETENTION_DAYS=0",
 			"GOPODDER_SETTING_SELF_REGISTRATION=1",
 			"GOPODDER_SETTING_MAX_API_KEYS_PER_ACCOUNT=0",
+			"GOPODDER_SETTING_MIN_PASSWORD_LENGTH=72",
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
 		for key, want := range map[string]string{
-			SettingEpisodeRetention: "0",
-			SettingSelfRegistration: "true",
-			SettingMaxAPIKeys:       "1",
+			SettingEpisodeRetention:  "0",
+			SettingSelfRegistration:  "true",
+			SettingMaxAPIKeys:        "1",
+			SettingMinPasswordLength: "72",
 		} {
 			if got, _ := store.GetSetting(ctx, key); got != want {
 				t.Errorf("%s = %q, want %q", key, got, want)
@@ -40,6 +42,7 @@ func TestApplyEnvSettings(t *testing.T) {
 		"GOPODDER_SETTING_EPISODE_RETENTION_DAYS=",
 		"GOPODDER_SETTING_SESSION_MAX_AGE_HOURS=0",
 		"GOPODDER_SETTING_MAX_USERS_PER_ACCOUNT=-1",
+		"GOPODDER_SETTING_MIN_PASSWORD_LENGTH=73",
 		"GOPODDER_SETTING_ALLOW_SHARING=yes",
 	} {
 		t.Run("rejects "+kv, func(t *testing.T) {

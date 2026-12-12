@@ -69,6 +69,8 @@ func checkSettingRange(key string, n int) string {
 	switch {
 	case key == SettingSessionMaxAge && n < 1:
 		return "Session max age must be at least 1 hour."
+	case key == SettingMinPasswordLength && n > maxPasswordBytes:
+		return fmt.Sprintf("Minimum password length must be at most %d.", maxPasswordBytes)
 	case key == SettingEpisodeRetention && n != 0 && (n < minEpisodeRetentionDays || n > maxEpisodeRetentionDays):
 		return fmt.Sprintf("Episode retention must be 0 (disabled) or between %d and %d days.", minEpisodeRetentionDays, maxEpisodeRetentionDays)
 	case key == SettingInactiveAccountDays && n != 0 && (n < minInactiveAccountDays || n > maxInactiveAccountDays):
