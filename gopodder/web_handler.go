@@ -962,6 +962,7 @@ func (h *WebHandler) handleSettingsSave(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if msg := cmp.Or(
+		checkSettingRange(SettingMinPasswordLength, minPasswordLength),
 		checkSettingRange(SettingSessionMaxAge, sessionMaxAge),
 		checkSettingRange(SettingEpisodeRetention, episodeRetention),
 		checkSettingRange(SettingInactiveAccountDays, inactiveAccountDays),
