@@ -302,7 +302,7 @@ func (h *WebHandler) handleSelfChangeAccountPassword(w http.ResponseWriter, r *h
 	}
 	pwhash, msg := h.hashNewPassword(r.Context(), password)
 	if msg != "" {
-		http.Redirect(w, r, "/account?error="+msg, http.StatusSeeOther)
+		http.Redirect(w, r, "/account?error="+url.QueryEscape(msg), http.StatusSeeOther)
 		return
 	}
 	if h.writeFailed(w, r, h.store.UpdateAccountPassword(r.Context(), acct.ID, pwhash), "UpdateAccountPassword", "/account") {
@@ -525,7 +525,7 @@ func (h *WebHandler) changeUserPassword(w http.ResponseWriter, r *http.Request, 
 	}
 	pwhash, msg := h.hashNewPassword(r.Context(), password)
 	if msg != "" {
-		http.Redirect(w, r, page+"?error="+msg, http.StatusSeeOther)
+		http.Redirect(w, r, page+"?error="+url.QueryEscape(msg), http.StatusSeeOther)
 		return
 	}
 	if h.writeFailed(w, r, h.store.UpdateUserPassword(r.Context(), username, pwhash), "UpdateUserPassword", page) {
@@ -812,7 +812,7 @@ func (h *WebHandler) handleChangeAccountPassword(w http.ResponseWriter, r *http.
 	}
 	pwhash, msg := h.hashNewPassword(r.Context(), password)
 	if msg != "" {
-		http.Redirect(w, r, "/admin/accounts/"+id+"?error="+msg, http.StatusSeeOther)
+		http.Redirect(w, r, "/admin/accounts/"+id+"?error="+url.QueryEscape(msg), http.StatusSeeOther)
 		return
 	}
 	if h.writeFailed(w, r, h.store.UpdateAccountPassword(r.Context(), id, pwhash), "UpdateAccountPassword", "/admin/accounts/"+id) {
@@ -1008,7 +1008,7 @@ func (h *WebHandler) writeFailed(w http.ResponseWriter, r *http.Request, err err
 }
 
 func (h *WebHandler) settingsError(w http.ResponseWriter, r *http.Request, msg string) {
-	http.Redirect(w, r, "/admin/settings?error="+strings.ReplaceAll(msg, " ", "+"), http.StatusSeeOther)
+	http.Redirect(w, r, "/admin/settings?error="+url.QueryEscape(msg), http.StatusSeeOther)
 }
 
 // parseSettingInt parses a numeric settings field. An empty field means zero.
@@ -1105,6 +1105,10 @@ func (h *WebHandler) handleOPML(w http.ResponseWriter, r *http.Request) {
 
 	if username == "" {
 		http.Error(w, "user parameter required", http.StatusBadRequest)
+		return
+	}
+	if !isValidUsername(username) {
+		http.Error(w, "invalid user parameter", http.StatusBadRequest)
 		return
 	}
 
