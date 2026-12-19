@@ -6,6 +6,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"regexp"
 	"strings"
 	"testing"
@@ -2005,4 +2006,65 @@ func TestUserActions_SelfAndAdminRoutes(t *testing.T) {
 			t.Errorf("Location = %q, want /users", loc)
 		}
 	})
+}
+
+func TestHandleOPMLRejectsInvalidUsername(t *testing.T) {
+	store := newFixtureStore(t)
+	sid := "admin-session"
+	now := time.Now()
+	addAccount(t, store, Account{ID: "a1", Username: "opmladmin", PWHash: testHash("adminpass"), Role: RoleAdmin, SessionID: &sid, SessionCreated: &now})
+	handler := newTestAPI(store).Handler()
+
+	r := httptest.NewRequest(http.MethodGet, `/opml?user=bad%22%3b+filename%3d%22evil.html`, nil)
+	r.AddCookie(&http.Cookie{Name: "web_session", Value: sid})
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, r)
+
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, want %d (Content-Disposition=%q)", w.Code, http.StatusBadRequest, w.Header().Get("Content-Disposition"))
+	}
+}
+
+func TestPasswordValidationRedirectsEscapeQuery(t *testing.T) {
+	store := newFixtureStore(t)
+	adminSID := "admin-session"
+	now := time.Now()
+	addAccount(t, store, Account{ID: "a1", Username: "pwadmin", PWHash: testHash("adminpass"), Role: RoleAdmin, SessionID: &adminSID, SessionCreated: &now})
+	addUser(t, store, User{Username: "sync1", PWHash: testHash("oldpass123"), AccountID: "a1"})
+	handler := newTestAPI(store).Handler()
+
+	cases := []struct {
+		name string
+		path string
+		form string
+	}{
+		{"self account password", "/account/password", "current_password=adminpass&password=short&password2=short"},
+		{"sync user password", "/users/sync1/password", "password=short&password2=short"},
+		{"admin account password", "/admin/accounts/a1/password", "password=short&password2=short"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(withCSRF(adminSID, tc.form)))
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			r.AddCookie(&http.Cookie{Name: "web_session", Value: adminSID})
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, r)
+
+			if w.Code != http.StatusSeeOther {
+				t.Fatalf("status = %d, want %d", w.Code, http.StatusSeeOther)
+			}
+			loc := w.Header().Get("Location")
+			if strings.ContainsAny(loc, " \r\n") {
+				t.Errorf("Location header contains unescaped whitespace: %q", loc)
+			}
+			parsed, err := url.Parse(loc)
+			if err != nil {
+				t.Fatalf("invalid Location URL %q: %v", loc, err)
+			}
+			if got := parsed.Query().Get("error"); !strings.Contains(got, "at least") {
+				t.Errorf("error query = %q, want password length error", got)
+			}
+		})
+	}
 }
