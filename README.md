@@ -165,6 +165,7 @@ Tested with:
 - [Cardo](https://github.com/cardo-podcast/cardo) (Windows/macOS/Linux)
 - [KDE Kasts](https://apps.kde.org/kasts/) (Linux/Android/Windows)
 - [PinePods](https://pinepods.online/) (Server)
+- [Anytime Podcast Player](https://anytimeplayer.app/) (Android/iOS)
 
 Any client that supports the gPodder.net sync protocol should work. If you've tested goPodder with a client not listed here, please [open an issue](https://github.com/cbrgm/gopodder/issues) and let us know
 
