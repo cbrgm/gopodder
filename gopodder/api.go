@@ -54,7 +54,7 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("POST /api/2/auth/{username...}", a.routeAuth)
 	mux.HandleFunc("GET /api/2/devices/{username...}", a.withAuth(a.handleListDevices))
 	mux.HandleFunc("POST /api/2/devices/{rest...}", a.withAuth(a.handleUpdateDevice))
-	mux.HandleFunc("GET /api/2/subscriptions/{rest...}", a.withAuth(a.handleGetSubscriptionChanges))
+	mux.HandleFunc("GET /api/2/subscriptions/{rest...}", a.withAuth(a.routeGetSubscriptionChanges))
 	mux.HandleFunc("POST /api/2/subscriptions/{rest...}", a.withAuth(a.handleUploadSubscriptionChanges))
 	mux.HandleFunc("GET /subscriptions/{rest...}", a.withAuth(a.routeGetSubscriptions))
 	mux.HandleFunc("PUT /subscriptions/{rest...}", a.withAuth(a.handleUploadSubscriptions))
@@ -157,6 +157,17 @@ func (a *API) routeGetSubscriptions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.handleGetSubscriptions(w, r)
+}
+
+// routeGetSubscriptionChanges also serves /api/2/subscriptions/{user}.json.
+// That path isn't in the spec, but own.audio requests it for all subscriptions.
+func (a *API) routeGetSubscriptionChanges(w http.ResponseWriter, r *http.Request) {
+	if parts := splitPath(r.PathValue("rest")); len(parts) == 1 {
+		r.SetPathValue("username", parts[0])
+		a.handleGetAllSubscriptions(w, r)
+		return
+	}
+	a.handleGetSubscriptionChanges(w, r)
 }
 
 func parseUserPath(r *http.Request) (string, bool) {

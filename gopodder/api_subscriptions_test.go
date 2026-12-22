@@ -164,23 +164,25 @@ func TestHandleGetAllSubscriptions(t *testing.T) {
 	api := newTestAPI(store)
 	handler := api.Handler()
 
-	t.Run("returns deduplicated subscriptions across devices", func(t *testing.T) {
-		r := authedRequest(http.MethodGet, "/subscriptions/testuser.json", "")
-		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, r)
+	for _, path := range []string{"/subscriptions/testuser.json", "/api/2/subscriptions/testuser.json"} {
+		t.Run("returns deduplicated subscriptions across devices "+path, func(t *testing.T) {
+			r := authedRequest(http.MethodGet, path, "")
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, r)
 
-		if w.Code != http.StatusOK {
-			t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
-		}
+			if w.Code != http.StatusOK {
+				t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
+			}
 
-		var subs []string
-		if err := json.Unmarshal(w.Body.Bytes(), &subs); err != nil {
-			t.Fatalf("unmarshal: %v", err)
-		}
-		if len(subs) < 1 {
-			t.Error("expected at least 1 subscription in response")
-		}
-	})
+			var subs []string
+			if err := json.Unmarshal(w.Body.Bytes(), &subs); err != nil {
+				t.Fatalf("unmarshal: %v", err)
+			}
+			if len(subs) < 1 {
+				t.Error("expected at least 1 subscription in response")
+			}
+		})
+	}
 
 	t.Run("empty returns empty array", func(t *testing.T) {
 		store2 := newFixtureStore(t)
