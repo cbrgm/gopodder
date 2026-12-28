@@ -4,12 +4,16 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
 )
 
-const settingEnvPrefix = "GOPODDER_SETTING_"
+const (
+	settingEnvPrefix      = "GOPODDER_SETTING_"
+	maxSessionMaxAgeHours = math.MaxInt32 / 3600
+)
 
 var (
 	boolSettings = []string{SettingSelfRegistration, SettingAllowUserCreation, SettingAllowSharing, SettingAllowAPIKeys}
@@ -69,6 +73,8 @@ func checkSettingRange(key string, n int) string {
 	switch {
 	case key == SettingSessionMaxAge && n < 1:
 		return "Session max age must be at least 1 hour."
+	case key == SettingSessionMaxAge && n > maxSessionMaxAgeHours:
+		return fmt.Sprintf("Session max age must be at most %d hours.", maxSessionMaxAgeHours)
 	case key == SettingMinPasswordLength && n > maxPasswordBytes:
 		return fmt.Sprintf("Minimum password length must be at most %d.", maxPasswordBytes)
 	case key == SettingEpisodeRetention && n != 0 && (n < minEpisodeRetentionDays || n > maxEpisodeRetentionDays):
